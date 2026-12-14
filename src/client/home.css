@@ -1,0 +1,234 @@
+.home {
+  width: min(68rem, 100%);
+  padding-inline: 2rem;
+}
+
+.home section > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.home section h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.home section > header a {
+  color: var(--blue);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.home-reading {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.home-reading a {
+  position: relative;
+  display: grid;
+  align-content: start;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.5rem;
+  padding-bottom: 0.7rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* Pages stay white in the dark theme, as in the reader. */
+.home-page {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 2;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.home-page canvas {
+  display: block;
+  width: 100%;
+}
+
+:root[data-dim-pages] .home-page {
+  filter: brightness(0.72);
+}
+
+.home-reading a:hover .home-page {
+  border-color: var(--line-strong);
+}
+
+.home-reading b {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 0.15rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.home-reading small {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.home-reading small span:last-child {
+  flex: none;
+}
+
+.home-reading a::after,
+.home-reading i {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+
+.home-reading a::after {
+  z-index: -1;
+  inset-inline: 0;
+  background: var(--hover);
+  content: "";
+}
+
+.home-reading a {
+  z-index: 0;
+}
+
+.home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 2rem 3rem;
+}
+
+.home > section + .home-columns {
+  margin-top: 2.5rem;
+}
+
+.home-columns section + section {
+  margin-top: 2rem;
+}
+
+.home-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-notes li {
+  padding-left: 0.85rem;
+  border-left: 3px solid transparent;
+}
+
+.home-notes li + li {
+  margin-top: 1.25rem;
+}
+
+.home-notes a {
+  display: grid;
+  gap: 0.1rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home-notes span {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.home-notes small,
+.home-line small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.home-notes a:hover span,
+.home-reading a:hover b {
+  color: var(--blue);
+}
+
+.home .help-text {
+  margin: 0 0 0.6rem;
+}
+
+.home-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--blue);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.home-notes:not(:empty) + .home-new {
+  margin-top: 1.1rem;
+}
+
+.home-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home header + .home-line {
+  padding-top: 0.1rem;
+}
+
+.home-line:hover b {
+  color: var(--blue);
+}
+
+.home-line svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.home-line span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.home-line b {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 62rem) {
+  .home-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .home {
+    padding-inline: 1rem;
+  }
+
+  .home-reading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `papers` ADD `last_read_at` integer;

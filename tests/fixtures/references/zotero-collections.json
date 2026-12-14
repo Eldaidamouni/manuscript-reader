@@ -1,0 +1,20 @@
+[
+  {
+    "key": "CARDIO01",
+    "version": 1,
+    "data": {
+      "key": "CARDIO01",
+      "name": "Cardiology fixtures",
+      "parentCollection": false
+    }
+  },
+  {
+    "key": "EMPTYCOL",
+    "version": 2,
+    "data": {
+      "key": "EMPTYCOL",
+      "name": "Empty fixtures",
+      "parentCollection": "CARDIO01"
+    }
+  }
+]

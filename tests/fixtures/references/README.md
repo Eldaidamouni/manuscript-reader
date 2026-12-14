@@ -1,0 +1,3 @@
+# Reference adapter fixtures
+
+These Crossref and Zotero responses are constructed for offline testing. The first citation uses the identifiers and bibliographic metadata of the CC BY cardiology paper in the [PDF fixture documentation](../README.md). Its concise fixture abstract describes the study question. The second record is explicitly synthetic. The file endpoint in fake Zotero returns the bundled cardiology PDF. [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) · [Zotero Local API](https://www.zotero.org/support/dev/web_api/v3/local_api) · [PubMed citation](https://pubmed.ncbi.nlm.nih.gov/38682102/)

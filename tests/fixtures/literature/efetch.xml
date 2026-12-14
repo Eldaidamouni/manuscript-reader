@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD PubMedArticle, 1st January 2025//EN" "https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd">
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">38682102</PMID>
+      <Article>
+        <Journal>
+          <JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue>
+          <Title>Frontiers in Cardiovascular Medicine</Title>
+          <ISOAbbreviation>Front Cardiovasc Med</ISOAbbreviation>
+        </Journal>
+        <ArticleTitle>Effect of orthostatic hypotension on long-term prognosis of elderly patients with stable coronary artery disease: a retrospective cohort study.</ArticleTitle>
+        <Abstract>
+          <AbstractText Label="BACKGROUND">This retrospective cohort study examined mortality among older adults with stable coronary artery disease according to orthostatic hypotension status.</AbstractText>
+        </Abstract>
+        <AuthorList>
+          <Author><LastName>Hu</LastName><ForeName>Jiaman</ForeName></Author>
+          <Author><LastName>Chi</LastName><ForeName>Jianing</ForeName></Author>
+          <Author><LastName>Cai</LastName><ForeName>Hua</ForeName></Author>
+          <Author><LastName>Wu</LastName><ForeName>Ningxia</ForeName></Author>
+          <Author><LastName>Li</LastName><ForeName>Pengfei</ForeName></Author>
+          <Author><LastName>Huang</LastName><ForeName>Yuekang</ForeName></Author>
+          <Author><LastName>Lin</LastName><ForeName>Cailong</ForeName></Author>
+          <Author><LastName>Lai</LastName><ForeName>Yingying</ForeName></Author>
+          <Author><LastName>Huang</LastName><ForeName>Jianyu</ForeName></Author>
+          <Author><LastName>Li</LastName><ForeName>Weihua</ForeName></Author>
+          <Author><LastName>Su</LastName><ForeName>Peng</ForeName></Author>
+          <Author><LastName>Li</LastName><ForeName>Min</ForeName></Author>
+          <Author><LastName>Lin</LastName><ForeName>Zhongqiu</ForeName></Author>
+          <Author><LastName>Xu</LastName><ForeName>Lin</ForeName></Author>
+        </AuthorList>
+        <ELocationID EIdType="doi">10.3389/fcvm.2024.1342379</ELocationID>
+      </Article>
+    </MedlineCitation>
+    <PubmedData>
+      <ArticleIdList>
+        <ArticleId IdType="pubmed">38682102</ArticleId>
+        <ArticleId IdType="doi">10.3389/fcvm.2024.1342379</ArticleId>
+        <ArticleId IdType="pmc">PMC11048043</ArticleId>
+      </ArticleIdList>
+    </PubmedData>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000001</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 01 with <i>inline</i> markup &amp; escaped text</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000002</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 02</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000003</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 03</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000004</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 04</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000005</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 05</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000006</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 06</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000007</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 07</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000008</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 08</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000009</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 09</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000010</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 10</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000011</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 11</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000012</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 12</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000013</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 13</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000014</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 14</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000015</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 15</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000016</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 16</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000017</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 17</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000018</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 18</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>900000000019</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record 19</ArticleTitle>
+        <Abstract>
+          <AbstractText>Synthetic search record for offline application verification.</AbstractText>
+          <AbstractText Label="NOTE">It contains no clinical findings.</AbstractText>
+        </Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+</PubmedArticleSet>

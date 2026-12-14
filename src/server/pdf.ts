@@ -1,0 +1,179 @@
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { dirname, join, sep } from 'node:path'
+
+import type { Page } from '../shared/library'
+
+const require = createRequire(import.meta.url)
+const pdfjsDirectory = dirname(require.resolve('pdfjs-dist/package.json'))
+
+export function pdfSha256(bytes: Buffer) {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+export function pdfPath(dataDirectory: string, sha: string) {
+  if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error('Invalid PDF file hash.')
+  return join(dataDirectory, 'pdfs', sha + '.pdf')
+}
+
+export async function storePdf(dataDirectory: string, sha: string, bytes: Buffer) {
+  const target = pdfPath(dataDirectory, sha)
+  const directory = dirname(target)
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const temporaryDirectory = await mkdtemp(join(directory, '.import-'))
+  try {
+    const temporary = join(temporaryDirectory, 'document.pdf')
+    await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 })
+    await rename(temporary, target)
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true })
+  }
+}
+
+export function looksLikePdf(bytes: Buffer) {
+  return bytes.subarray(0, 1024).includes('%PDF-')
+}
+
+function cleanDoi(candidate: string) {
+  const doi = candidate.replace(/[.;:,]+$/, '').toLowerCase()
+  const opens = doi.split('(').length - 1
+  const closes = doi.split(')').length - 1
+  return closes > opens && doi.endsWith(')') ? doi.slice(0, -(closes - opens)) : doi
+}
+
+// Words that introduce the DOI of an editorial, correction, or companion article.
+const otherArticle = /\b(?:editorial|comment(?:s|ary)?|correspondence|erratum|corrigendum|correction|related article|companion|accompanying|see (?:also|page|p\.))\b[^.]*$/i
+
+export function findDoi(pages: Page[]) {
+  const text = pages.slice(0, 2).map((page) => page.text).join('\n')
+  const pattern = /(\bdoi\s*:?\s*|https?:\/\/(?:dx\.)?doi\.org\/)?\b(10\.\d{4,9}\/[-._;()/:A-Z0-9]+)/gi
+  const own = [...text.matchAll(pattern)].filter((match) =>
+    !otherArticle.test(text.slice(Math.max(0, match.index - 160), match.index).replace(/\s+/g, ' ')))
+  const choice = own.find((match) => match[1]) ?? own[0]
+  return choice ? cleanDoi(choice[2]) : null
+}
+
+type TextRun = { str: string; transform: unknown[]; width: number; hasEOL: boolean }
+
+const rightToLeft = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/
+
+/**
+ * Join text in reading order. A PDF can list Arabic or Hebrew letter shapes one by one from the left,
+ * so a line that contains them is read from the right and its letter shapes become ordinary letters.
+ */
+export function pageLines(runs: TextRun[]) {
+  let text = ''
+  let line: TextRun[] = []
+  const finish = () => {
+    if (!line.some(({ str }) => rightToLeft.test(str))) {
+      text += line.map(({ str, hasEOL }) => str + (hasEOL ? '\n' : ' ')).join('')
+    } else {
+      const left = ({ transform }: TextRun) => Number(transform[4])
+      const ordered = line.filter(({ str }) => str.trim()).sort((a, b) => left(b) - left(a))
+      ordered.forEach((run, index) => {
+        const previous = ordered[index - 1]
+        const size = Math.hypot(Number(run.transform[2]), Number(run.transform[3]))
+        if (previous && left(previous) - (left(run) + run.width) > size * 0.12) text += ' '
+        text += run.str.trim().normalize('NFKC')
+      })
+      text += '\n'
+    }
+    line = []
+  }
+  for (const run of runs) {
+    line.push(run)
+    if (run.hasEOL) finish()
+  }
+  finish()
+  return text
+}
+
+const placeholderTitle = /^(?:untitled.*|document\s*\d*|title|microsoft word\b.*|[^\s]*\.(?:docx?|pdf|indd|tex|dvi|qxd|eps|rtf)|[^\s]*\d[^\s]*)$/i
+
+type PositionedText = { text: string; size: number }
+
+/** Use the largest text on page 1, which is the article title in journal layouts. */
+export function printedTitle(items: PositionedText[]) {
+  const runs: PositionedText[] = []
+  for (const { text, size } of items) {
+    if (!text.trim()) continue
+    const previous = runs.at(-1)
+    if (previous && Math.abs(previous.size - size) < 0.6) previous.text += ' ' + text
+    else runs.push({ text, size })
+  }
+  return runs.map(({ text, size }) => ({ text: text.replace(/\s+/g, ' ').trim(), size }))
+    .filter(({ text }) => text.length >= 15 && text.length <= 400 && (text.match(/\p{L}{2,}/gu)?.length ?? 0) >= 3)
+    .sort((a, b) => b.size - a.size)[0]?.text ?? null
+}
+
+function infoField(info: object, key: string) {
+  const value: unknown = Reflect.get(info, key)
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function splitAuthors(author: string) {
+  if (!author) return []
+  if (author.includes(';')) return author.split(';').map((name) => name.trim()).filter(Boolean)
+  const commaSeparated = author.split(',').map((name) => name.trim())
+  // Separate comma-delimited full names while retaining a single "Surname, Given" name.
+  return commaSeparated.every((name) => /\S\s+\S/.test(name)) ? commaSeparated : [author]
+}
+
+export async function extractPdf(bytes: Buffer, filename: string) {
+  const { getDocument, VerbosityLevel } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const loading = getDocument({
+    data: new Uint8Array(bytes),
+    isEvalSupported: false,
+    useSystemFonts: false,
+    disableFontFace: true,
+    useWorkerFetch: false,
+    cMapUrl: join(pdfjsDirectory, 'cmaps') + sep,
+    cMapPacked: true,
+    standardFontDataUrl: join(pdfjsDirectory, 'standard_fonts') + sep,
+    verbosity: VerbosityLevel.ERRORS,
+  })
+  try {
+    const document = await loading.promise
+    const { info, metadata } = await document.getMetadata()
+    const extractedPages: Page[] = []
+    let characterCount = 0
+    let titleOnPage: string | null = null
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber)
+      const content = await page.getTextContent()
+      if (pageNumber === 1) {
+        titleOnPage = printedTitle(content.items.flatMap((item) => 'str' in item
+          ? [{ text: item.str, size: Math.hypot(Number(item.transform[2]), Number(item.transform[3])) }] : []))
+      }
+      const text = pageLines(content.items.flatMap((item) => 'str' in item ? [item] : []))
+        .replace(/[ \t]+/g, ' ')
+        .trim()
+      characterCount += text.length
+      extractedPages.push({ pageNumber, text })
+      page.cleanup()
+    }
+
+    const metadataTitle = infoField(info, 'Title')
+    const filenameTitle = filename.split(/[\\/]/).at(-1)?.replace(/\.pdf$/i, '').trim()
+    const usableTitle = metadataTitle && !placeholderTitle.test(metadataTitle) ? metadataTitle : null
+    const title = (usableTitle || titleOnPage || filenameTitle || 'Untitled paper').slice(0, 1000)
+    const creators: unknown = metadata?.get('dc:creator')
+    const authors = Array.isArray(creators) && creators.every((name): name is string => typeof name === 'string')
+      ? creators.flatMap(splitAuthors)
+      : splitAuthors(infoField(info, 'Author'))
+    const firstPage = extractedPages[0]?.text ?? ''
+    const publicationYear = firstPage.match(/\bPUBLISHED\s+\d{1,2}\s+[A-Za-z]+\s+(\d{4})/i)?.[1]
+    return {
+      title,
+      authors,
+      doi: findDoi(extractedPages),
+      year: publicationYear ? Number(publicationYear) : null,
+      hasTextLayer: characterCount >= 200,
+      pageCount: document.numPages,
+      extractedPages,
+    }
+  } finally {
+    await loading.destroy()
+  }
+}

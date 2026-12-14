@@ -1,0 +1,112 @@
+[
+  {
+    "key": "CARDREF1",
+    "version": 1,
+    "meta": {
+      "numChildren": 1
+    },
+    "data": {
+      "key": "CARDREF1",
+      "itemType": "journalArticle",
+      "title": "Effect of orthostatic hypotension on long-term prognosis of elderly patients with stable coronary artery disease: a retrospective cohort study.",
+      "creators": [
+        {
+          "creatorType": "author",
+          "firstName": "Jiaman",
+          "lastName": "Hu"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Jianing",
+          "lastName": "Chi"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Hua",
+          "lastName": "Cai"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Ningxia",
+          "lastName": "Wu"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Pengfei",
+          "lastName": "Li"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Yuekang",
+          "lastName": "Huang"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Cailong",
+          "lastName": "Lin"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Yingying",
+          "lastName": "Lai"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Jianyu",
+          "lastName": "Huang"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Weihua",
+          "lastName": "Li"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Peng",
+          "lastName": "Su"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Min",
+          "lastName": "Li"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Zhongqiu",
+          "lastName": "Lin"
+        },
+        {
+          "creatorType": "author",
+          "firstName": "Lin",
+          "lastName": "Xu"
+        }
+      ],
+      "publicationTitle": "Frontiers in Cardiovascular Medicine",
+      "date": "2024-04-12",
+      "DOI": "10.3389/fcvm.2024.1342379",
+      "abstractNote": "This retrospective cohort study examined mortality among older adults with stable coronary artery disease according to orthostatic hypotension status.",
+      "extra": "PMID: 38682102\nPMCID: PMC11048043"
+    }
+  },
+  {
+    "key": "CARDREF2",
+    "version": 1,
+    "meta": {
+      "numChildren": 0
+    },
+    "data": {
+      "key": "CARDREF2",
+      "itemType": "journalArticle",
+      "title": "Zotero metadata-only fixture",
+      "creators": [
+        {
+          "creatorType": "author",
+          "name": "Reader Fixture Group"
+        }
+      ],
+      "publicationTitle": "Offline fixture journal",
+      "date": "2025",
+      "abstractNote": "Synthetic record for offline application verification."
+    }
+  }
+]

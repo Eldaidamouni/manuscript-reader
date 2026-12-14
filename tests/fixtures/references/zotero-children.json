@@ -1,0 +1,27 @@
+[
+  {
+    "key": "CARDWEB1",
+    "version": 1,
+    "data": {
+      "key": "CARDWEB1",
+      "itemType": "attachment",
+      "parentItem": "CARDREF1",
+      "title": "Remote PDF link",
+      "linkMode": "linked_url",
+      "contentType": "application/pdf"
+    }
+  },
+  {
+    "key": "CARDPDF1",
+    "version": 1,
+    "data": {
+      "key": "CARDPDF1",
+      "itemType": "attachment",
+      "parentItem": "CARDREF1",
+      "title": "Full text",
+      "linkMode": "imported_file",
+      "contentType": "application/pdf",
+      "filename": "cardiology.pdf"
+    }
+  }
+]

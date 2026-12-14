@@ -1,0 +1,118 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797021055341,
+      "tag": "0000_m0_spike_highlights",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797021431930,
+      "tag": "0001_m1_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797021765079,
+      "tag": "0002_m2_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797022025504,
+      "tag": "0003_m3_literature",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797022464466,
+      "tag": "0004_m4_zotero_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797022838927,
+      "tag": "0005_m5_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797023220321,
+      "tag": "0006_m6_note_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797028369641,
+      "tag": "0007_m7_usage_and_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797031294433,
+      "tag": "0008_m8_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797033752748,
+      "tag": "0009_m9_everyday_tools",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797041097686,
+      "tag": "0010_m13_marks_and_bookmarks",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797043599777,
+      "tag": "0011_m16_project_articles",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797045650205,
+      "tag": "0012_m16_articles_considered",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797050659031,
+      "tag": "0013_m18_open_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797220000000,
+      "tag": "0014_m31_line_end_words",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797300000000,
+      "tag": "0015_m36_last_read",
+      "breakpoints": true
+    }
+  ]
+}

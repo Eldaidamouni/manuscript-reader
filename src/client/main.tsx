@@ -1,0 +1,113 @@
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Component, lazy, Suspense } from "react";
+import type { ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { prepareBrowser } from "./account";
+import { aiSettingsKey } from "./aiRequest";
+import Home from "./Home";
+import Library from "./Library";
+import { useReaderShortcuts } from "./keyboard";
+import { fetchReader } from "./libraryRequest";
+import { useReaderLocation } from "./navigation";
+import PaperTabs from "./PaperTabs";
+import Shell from "./Shell";
+import { followTheme } from "./theme";
+import "@fontsource-variable/inter/index.css";
+import "./styles.css";
+import "./library-shell.css";
+
+const PdfReader = lazy(() => import("./PdfReader"));
+const PaperWorkspace = lazy(() => import("./PaperWorkspace"));
+const Notes = lazy(() => import("./Notes"));
+const Evidence = lazy(() => import("./Evidence"));
+const Settings = lazy(() => import("./Settings"));
+const Literature = lazy(() => import("./Literature"));
+const Usage = lazy(() => import("./Usage"));
+const Projects = lazy(() => import("./Projects"));
+const queryClient: QueryClient = new QueryClient({
+  // Any action may have used AI, so refresh the running cost in the sidebar.
+  mutationCache: new MutationCache({ onSettled: () => { void queryClient.invalidateQueries({ queryKey: aiSettingsKey }); } }),
+});
+
+class ReaderErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    // A screen also fails to load when a shared session has ended. This leads to sign-in if so.
+    void fetchReader("/api/account").catch(() => undefined);
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className="library">
+        <section className="library-empty" role="alert" aria-labelledby="reader-error-title">
+          <h1 id="reader-error-title">Could not open this screen</h1>
+          <button type="button" className="primary-action" onClick={() => window.location.reload()}>Reload Reader</button>
+          <a className="header-link" href="/library">Return to Library</a>
+        </section>
+      </main>
+    );
+  }
+}
+
+// The Library was the first page before M36. Its old addresses carry filters, and Home has none.
+if (window.location.pathname === "/" && window.location.search) window.history.replaceState(null, "", `/library${window.location.search}`);
+
+function App() {
+  useReaderShortcuts();
+  const { path, search, visit } = useReaderLocation();
+  const paperId = /^\/paper\/([A-Z0-9]{26})$/i.exec(path)?.[1];
+  const projectId = /^\/projects\/([A-Z0-9]{26})$/i.exec(path)?.[1];
+
+  // Retained for the highlight geometry check. It is not linked from the app.
+  if (path === "/spike") {
+    return (
+      <main className="spike">
+        <Suspense fallback={<p className="viewer-message" role="status">Loading viewer…</p>}><PdfReader /></Suspense>
+      </main>
+    );
+  }
+
+  // Any other address, such as /references, belongs to the Library.
+  let screen = path === "/" ? <Home /> : <Library key={visit} />;
+  if (paperId) screen = (
+    <div className="paper-screen">
+      <PaperTabs paperId={paperId} />
+      <PaperWorkspace key={paperId} paperId={paperId} openChat={new URLSearchParams(search).has("chat") ? visit : undefined}
+        openPage={Number(new URLSearchParams(search).get("page")) || undefined}
+        openWords={new URLSearchParams(search).get("words") ?? undefined} visit={visit}
+        openEvidence={new URLSearchParams(search).get("evidence") ?? undefined}
+        openHighlight={new URLSearchParams(search).get("highlight") ?? undefined} />
+    </div>
+  );
+  if (path === "/evidence") screen = <Evidence key={visit} />;
+  if (path === "/notes") screen = <Notes key={visit} />;
+  if (path === "/settings") screen = <Settings />;
+  if (path === "/usage") screen = <Usage />;
+  if (path === "/literature") screen = <Literature key={search} />;
+  if (path === "/projects" || projectId) screen = <Projects projectId={projectId} tab={new URLSearchParams(search).get("tab")} />;
+
+  return (
+    <Shell path={path}>
+      <ReaderErrorBoundary key={path}>
+        <Suspense fallback={<p className="viewer-message" role="status">Loading…</p>}>{screen}</Suspense>
+      </ReaderErrorBoundary>
+    </Shell>
+  );
+}
+
+const root = document.getElementById("root");
+if (!root) throw new Error("Application root is missing.");
+
+await prepareBrowser();
+followTheme();
+createRoot(root).render(
+  <QueryClientProvider client={queryClient}>
+    <App />
+  </QueryClientProvider>,
+);

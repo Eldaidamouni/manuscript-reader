@@ -1,0 +1,81 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.3389/fcvm.2024.1342379",
+    "title": [
+      "Effect of orthostatic hypotension on long-term prognosis of elderly patients with stable coronary artery disease: a retrospective cohort study."
+    ],
+    "container-title": [
+      "Frontiers in Cardiovascular Medicine"
+    ],
+    "published": {
+      "date-parts": [
+        [
+          2024,
+          4,
+          12
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "Jiaman",
+        "family": "Hu"
+      },
+      {
+        "given": "Jianing",
+        "family": "Chi"
+      },
+      {
+        "given": "Hua",
+        "family": "Cai"
+      },
+      {
+        "given": "Ningxia",
+        "family": "Wu"
+      },
+      {
+        "given": "Pengfei",
+        "family": "Li"
+      },
+      {
+        "given": "Yuekang",
+        "family": "Huang"
+      },
+      {
+        "given": "Cailong",
+        "family": "Lin"
+      },
+      {
+        "given": "Yingying",
+        "family": "Lai"
+      },
+      {
+        "given": "Jianyu",
+        "family": "Huang"
+      },
+      {
+        "given": "Weihua",
+        "family": "Li"
+      },
+      {
+        "given": "Peng",
+        "family": "Su"
+      },
+      {
+        "given": "Min",
+        "family": "Li"
+      },
+      {
+        "given": "Zhongqiu",
+        "family": "Lin"
+      },
+      {
+        "given": "Lin",
+        "family": "Xu"
+      }
+    ],
+    "abstract": "<jats:abstract xmlns:jats=\"http://www.ncbi.nlm.nih.gov/JATS1\"><jats:p>This retrospective cohort study examined mortality among older adults with stable coronary artery disease according to orthostatic hypotension status.</jats:p></jats:abstract>"
+  }
+}

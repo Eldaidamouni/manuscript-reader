@@ -1,0 +1,190 @@
+import { readFile } from "node:fs/promises";
+import { setTimeout as wait } from "node:timers/promises";
+import { z } from "zod";
+import { pmidSchema, type PubMedRecord } from "../../../shared/literature";
+import {
+  boundedText, isEmail, requestSignal, serviceBaseUrl, settingTime, type FetchRequest,
+} from "../literature-http";
+import { RollingRequestLimiter, sharedPubMedLimiter } from "./limiter";
+import { parsePubMedRecords, parseSimilarPmids } from "./xml";
+
+const defaultUrl = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
+const topRecords = 20;
+const maxBytes = 8 * 1024 * 1024;
+const busyRetries = 3;
+const recordsPerRequest = 100;
+const searchSchema = z.object({
+  esearchresult: z.object({
+    idlist: z.array(pmidSchema),
+    count: z.string().regex(/^\d+$/).optional(),
+    ERROR: z.string().optional(),
+  }),
+});
+
+export interface PubMedProvider {
+  search(query: string, signal?: AbortSignal, limit?: number): Promise<PubMedRecord[]>;
+  /** How many articles match, without fetching them. */
+  count(query: string, signal?: AbortSignal): Promise<number>;
+  byPmid(pmid: string, signal?: AbortSignal): Promise<PubMedRecord | null>;
+  similar(pmid: string, signal?: AbortSignal): Promise<PubMedRecord[]>;
+}
+
+interface PubMedConfig {
+  baseUrl: URL;
+  email: string;
+  tool: string;
+  apiKey?: string;
+  timeoutMs: number;
+}
+
+export class PubMedConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PubMedConfigurationError";
+  }
+}
+
+export class PubMedProviderError extends Error {
+  constructor(message = "PubMed could not complete the request.") {
+    super(message);
+    this.name = "PubMedProviderError";
+  }
+}
+
+export function createPubMedProvider(
+  config: PubMedConfig,
+  request: FetchRequest = fetch,
+  limiter = sharedPubMedLimiter(config.apiKey),
+  pause: (milliseconds: number, signal?: AbortSignal) => Promise<unknown> = (milliseconds, signal) => wait(milliseconds, undefined, { signal }),
+): PubMedProvider {
+  async function query<T>(
+    endpoint: string, form: Record<string, string>, parse: (body: string) => T, signal?: AbortSignal,
+  ): Promise<T> {
+    try {
+      const body = new URLSearchParams({ ...form, email: config.email, tool: config.tool });
+      if (config.apiKey) body.set("api_key", config.apiKey);
+      const url = new URL(endpoint, config.baseUrl);
+      const send = () => limiter.run(() => request(url, {
+        method: "POST",
+        redirect: "error",
+        signal: requestSignal(config.timeoutMs, signal),
+        body,
+      }), signal);
+      let response = await send();
+      // PubMed counts its second differently from the limiter, so steps in quick succession can still be refused.
+      for (let retry = 1; response.status === 429 && retry <= busyRetries; retry += 1) {
+        await response.body?.cancel().catch(() => undefined);
+        const asked = Number(response.headers.get("retry-after")) * 1000;
+        await pause(Math.min(5000, asked > 0 ? asked : retry * 1000), signal);
+        response = await send();
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        if (response.status === 429) throw new PubMedProviderError("PubMed is busy. Wait a minute, then try again.");
+        throw new PubMedProviderError(`PubMed returned HTTP ${response.status}.`);
+      }
+      return parse(await boundedText(response, maxBytes));
+    } catch (error) {
+      if (error instanceof PubMedProviderError) throw error;
+      if (signal?.aborted) throw new PubMedProviderError("The PubMed request was canceled.");
+      throw new PubMedProviderError();
+    }
+  }
+
+  async function fetchRecords(input: string[], signal?: AbortSignal, limit = topRecords) {
+    const ids = [...new Set(input)].slice(0, limit);
+    if (ids.length === 0) return [];
+    const records: PubMedRecord[] = [];
+    for (let start = 0; start < ids.length; start += recordsPerRequest) {
+      const id = ids.slice(start, start + recordsPerRequest).join(",");
+      records.push(...await query("efetch.fcgi", { db: "pubmed", id, retmode: "xml" }, parsePubMedRecords, signal));
+    }
+    const byId = new Map(records.map((record) => [record.pmid, record]));
+    return ids.flatMap((id) => {
+      const record = byId.get(id);
+      return record ? [record] : [];
+    });
+  }
+
+  return {
+    async count(term, signal) {
+      if (!term.trim()) return 0;
+      return query("esearch.fcgi", { db: "pubmed", term, retmode: "json", retmax: "0" }, (body) => {
+        const { esearchresult } = searchSchema.parse(JSON.parse(body));
+        if (esearchresult.ERROR) throw new PubMedProviderError();
+        return Number(esearchresult.count ?? 0);
+      }, signal);
+    },
+    async search(term, signal, limit = topRecords) {
+      if (!term.trim()) return [];
+      const ids = await query("esearch.fcgi", { db: "pubmed", term, retmode: "json", retmax: String(limit), sort: "relevance" }, (body) => {
+        const { esearchresult } = searchSchema.parse(JSON.parse(body));
+        if (esearchresult.ERROR) throw new PubMedProviderError();
+        return esearchresult.idlist;
+      }, signal);
+      return fetchRecords(ids, signal, limit);
+    },
+    async byPmid(pmid, signal) {
+      if (!pmidSchema.safeParse(pmid).success) return null;
+      return (await fetchRecords([pmid], signal))[0] ?? null;
+    },
+    async similar(pmid, signal) {
+      if (!pmidSchema.safeParse(pmid).success) return [];
+      const ids = await query("elink.fcgi", {
+        dbfrom: "pubmed", db: "pubmed", id: pmid, cmd: "neighbor_score", linkname: "pubmed_pubmed", retmode: "xml",
+      }, parseSimilarPmids, signal);
+      return fetchRecords(ids.filter((id) => id !== pmid), signal);
+    },
+  };
+}
+
+const fixtureRoot = new URL("../../../../tests/fixtures/literature/", import.meta.url);
+function createFakePubMedProvider(): PubMedProvider {
+  let fixture: Promise<PubMedRecord[]> | undefined;
+  const read = () => fixture ??= readFile(new URL("efetch.xml", fixtureRoot), "utf8").then(parsePubMedRecords);
+  return {
+    async count(term, signal) {
+      return (await this.search(term, signal)).length;
+    },
+    async search(term, signal) {
+      signal?.throwIfAborted();
+      if (!/orthostatic|hypotension|cardiovascular|coronary|mortality|\bfixture\b|38682102/i.test(term)) return [];
+      return read();
+    },
+    async byPmid(pmid, signal) {
+      signal?.throwIfAborted();
+      return (await read()).find((record) => record.pmid === pmid) ?? null;
+    },
+    async similar(pmid, signal) {
+      signal?.throwIfAborted();
+      const records = await read();
+      return records.some((record) => record.pmid === pmid)
+        ? records.filter((record) => record.pmid !== pmid)
+        : [];
+    },
+  };
+}
+
+export function getPubMedProvider(env: NodeJS.ProcessEnv = process.env): PubMedProvider | null {
+  const provider = env.LITERATURE_PROVIDER?.trim();
+  if (provider === "fake") return createFakePubMedProvider();
+  if (provider && provider !== "live") throw new PubMedConfigurationError("LITERATURE_PROVIDER must be live or fake.");
+
+  const email = env.NCBI_EMAIL?.trim();
+  if (!email) return null;
+  const tool = env.NCBI_TOOL?.trim() || "manuscript_reader";
+  if (!isEmail(email)) throw new PubMedConfigurationError("Set NCBI_EMAIL to a valid contact email.");
+  if (!/^[a-z0-9_.-]{1,80}$/i.test(tool)) throw new PubMedConfigurationError("Set NCBI_TOOL to a tool name without spaces.");
+
+  try {
+    return createPubMedProvider({
+      email, tool, apiKey: env.NCBI_API_KEY?.trim() || undefined,
+      baseUrl: serviceBaseUrl(env.NCBI_BASE_URL?.trim() || defaultUrl),
+      timeoutMs: settingTime(env.NCBI_TIMEOUT_MS, 15_000),
+    });
+  } catch {
+    throw new PubMedConfigurationError("Check NCBI_BASE_URL and NCBI_TIMEOUT_MS.");
+  }
+}
+
+export { RollingRequestLimiter };

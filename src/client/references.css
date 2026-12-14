@@ -1,0 +1,164 @@
+.reference-page-heading,
+.reference-section-heading,
+.reference-exports,
+.reference-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.reference-page-heading,
+.reference-section-heading {
+  justify-content: space-between;
+}
+
+.reference-page-heading {
+  margin-bottom: 1.4rem;
+}
+
+.reference-page-heading h1 {
+  margin: 0;
+}
+
+.references-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 2rem;
+}
+
+.reference-card,
+.reference-tools,
+.reference-list,
+.reference-record {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.65rem;
+}
+
+.reference-card h2 {
+  font-size: 1rem;
+}
+
+.reference-card p,
+.reference-record h3 {
+  margin: 0;
+}
+
+.reference-exports {
+  flex-wrap: wrap;
+}
+
+.reference-record {
+  gap: 0.4rem;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--page);
+}
+
+.reference-record[data-selected="true"] {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.reference-record h3 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.reference-record h3 a {
+  text-decoration: none;
+}
+
+.reference-record h3 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.reference-record .text-action {
+  justify-self: start;
+  color: var(--blue);
+  font-size: 0.82rem;
+}
+
+.reference-meta {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+
+.reference-meta code {
+  overflow-wrap: anywhere;
+}
+
+.reference-message {
+  margin: 0;
+}
+
+.reference-resolve-form,
+.zotero-form,
+.reference-editor {
+  display: grid;
+  align-items: end;
+  gap: 0.65rem;
+}
+
+.reference-resolve-form,
+.reference-editor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.reference-resolve-form {
+  grid-template-columns: minmax(6.25rem, 0.55fr) minmax(0, 1fr);
+}
+
+.reference-resolve-form .primary-action,
+.zotero-form .primary-action {
+  justify-self: start;
+}
+
+/* Save stays in view while a long form scrolls behind it. */
+.import-dialog:has(.reference-editor) {
+  scroll-padding-bottom: 5rem;
+}
+
+.import-dialog .reference-editor > .dialog-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin: 0.35rem -1.25rem -1.25rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--page);
+}
+
+.reference-editor textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.45rem 0.62rem;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.38rem;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.reference-full {
+  grid-column: 1 / -1;
+}
+
+.reference-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 47rem) {
+  .references-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

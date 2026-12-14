@@ -1,0 +1,1 @@
+ALTER TABLE `papers` ADD `open_access` text;

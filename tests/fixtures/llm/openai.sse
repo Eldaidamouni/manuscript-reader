@@ -1,0 +1,14 @@
+: artificial OpenAI-compatible response for offline adapter tests
+
+data: {"choices":[{"delta":{"role":"assistant"},"finish_reason":null}],"usage":null}
+
+data: {"choices":[{"delta":{"content":"A café "},"finish_reason":null}],"usage":null}
+
+data: {"choices":[{"delta":{"content":"example."},"finish_reason":null}],"usage":null}
+
+data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":null}
+
+data: {"choices":[],"usage":{"prompt_tokens":21,"completion_tokens":9}}
+
+data: [DONE]
+

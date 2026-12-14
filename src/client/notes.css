@@ -1,0 +1,214 @@
+.notes-screen {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  flex-direction: column;
+  padding: 0;
+}
+
+.notes-screen > * {
+  flex: none;
+}
+
+.notes-screen > :not(.notes-columns) {
+  margin-inline: 1.5rem;
+}
+
+.notes-screen > .page-heading {
+  margin-bottom: 0;
+}
+
+.notes-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+}
+
+.notes-filters .search-field {
+  min-width: 14rem;
+  flex: 1;
+}
+
+.notes-filters select {
+  max-width: 13rem;
+}
+
+.notes-screen > .notes-columns {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(17rem, 24rem) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+
+.notes-index {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  list-style: none;
+}
+
+.notes-index button {
+  display: grid;
+  width: 100%;
+  gap: 0.25rem;
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notes-index button:hover {
+  background: var(--side);
+}
+
+.notes-index button[aria-current] {
+  background: var(--blue-soft);
+}
+
+.notes-index button:focus-visible {
+  outline-offset: -2px;
+}
+
+.notes-index span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.notes-index small {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.notes-index em {
+  flex: none;
+  color: var(--blue-dark);
+  font-style: normal;
+}
+
+.notes-none {
+  padding: 1rem 1.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.notes-reading {
+  overflow: auto;
+  padding: 1.25rem 2rem 2.5rem;
+}
+
+.notes-reading > * {
+  max-width: 44rem;
+}
+
+.notes-reading .notes-back {
+  display: none;
+}
+
+.note-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.note-detail > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.note-detail h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.note-detail > header h2 {
+  flex: 1;
+}
+
+.note-detail > header a {
+  flex: none;
+}
+
+.note-detail .note-quote {
+  margin: 0;
+}
+
+/* Level with the button beside it */
+.note-detail > header .note-menu {
+  margin: 0.25rem -0.35rem 0 -0.5rem;
+}
+
+.note-detail .note-quote {
+  border-left-width: 3px;
+}
+
+.note-detail .note-text,
+.note-detail .note-writer .markdown-field .cm-editor {
+  min-height: 4.5rem;
+  font-size: 0.9375rem;
+}
+
+/* The whole side scrolls, so the text does not need its own scrollbar. */
+.note-detail .note-writer .markdown-field .cm-scroller {
+  max-height: none;
+}
+
+.note-detail > footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.notes-screen > .notes-notice {
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 62rem) {
+  .notes-screen > .notes-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notes-index {
+    border-right: 0;
+  }
+
+  .notes-screen[data-open="true"] .notes-index,
+  .notes-screen[data-open="false"] .notes-reading {
+    display: none;
+  }
+
+  .notes-reading {
+    padding-inline: 1.5rem;
+  }
+
+  .notes-reading .notes-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 1rem;
+  }
+}

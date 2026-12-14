@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<eLinkResult>
+  <LinkSet>
+    <DbFrom>pubmed</DbFrom>
+    <IdList><Id>38682102</Id></IdList>
+    <LinkSetDb>
+      <DbTo>pubmed</DbTo>
+      <LinkName>pubmed_pubmed</LinkName>
+      <Link><Id>38682102</Id><Score>1000</Score></Link>
+      <Link><Id>900000000001</Id><Score>999</Score></Link>
+      <Link><Id>900000000002</Id><Score>998</Score></Link>
+      <Link><Id>900000000003</Id><Score>997</Score></Link>
+      <Link><Id>900000000004</Id><Score>996</Score></Link>
+      <Link><Id>900000000005</Id><Score>995</Score></Link>
+      <Link><Id>900000000006</Id><Score>994</Score></Link>
+      <Link><Id>900000000007</Id><Score>993</Score></Link>
+      <Link><Id>900000000008</Id><Score>992</Score></Link>
+      <Link><Id>900000000009</Id><Score>991</Score></Link>
+      <Link><Id>900000000010</Id><Score>990</Score></Link>
+      <Link><Id>900000000011</Id><Score>989</Score></Link>
+      <Link><Id>900000000012</Id><Score>988</Score></Link>
+      <Link><Id>900000000013</Id><Score>987</Score></Link>
+      <Link><Id>900000000014</Id><Score>986</Score></Link>
+      <Link><Id>900000000015</Id><Score>985</Score></Link>
+      <Link><Id>900000000016</Id><Score>984</Score></Link>
+      <Link><Id>900000000017</Id><Score>983</Score></Link>
+      <Link><Id>900000000018</Id><Score>982</Score></Link>
+      <Link><Id>900000000019</Id><Score>981</Score></Link>
+    </LinkSetDb>
+    <LinkSetDb>
+      <DbTo>pubmed</DbTo>
+      <LinkName>pubmed_pubmed_refs</LinkName>
+      <Link><Id>900000000999</Id></Link>
+    </LinkSetDb>
+  </LinkSet>
+</eLinkResult>

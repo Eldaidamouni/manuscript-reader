@@ -1,0 +1,94 @@
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ulid } from "ulid";
+import { expect, it } from "vitest";
+import type { Paper } from "../../src/shared/library";
+import type { OutlineNode, ProjectDetails } from "../../src/shared/projects";
+import { createProjectPandoc } from "../../src/server/adapters/pandoc/draft";
+import { writeProjectExport } from "../../src/server/project-export";
+
+function reference(citekey: string, title: string): Paper {
+  return {
+    id: ulid(), title, authors: ["Avery Example"], journal: "Fixture Journal", year: 2024,
+    readStatus: "queued", aiPolicy: "local_only", hasTextLayer: false, pageCount: 0, sourceFormat: null, readingPosition: null, lastReadAt: null, bookmarks: [], openAccess: null, tags: [],
+    fileSha256: null, doi: null, pmid: null, pmcid: null, abstract: null, citekey,
+  };
+}
+
+function node(title: string, draftMd: string, position = 0, parentId: string | null = null): OutlineNode {
+  return { id: ulid(), parentId, title, position, draftMd, issues: [], noteIds: [], version: 0 };
+}
+
+function fixture(cslStyle: ProjectDetails["cslStyle"]): ProjectDetails {
+  const section = node("Primary analyses", "The source supports the observation [@trial2024first].");
+  return {
+    id: ulid(), name: "Draft manuscript", targetJournal: null, cslStyle,
+    papers: [
+      reference("trial2024first", "Retained Primary Cohort"),
+      reference("trial2024second", "Retained Secondary Cohort"),
+      reference("trial2024excluded", "Excluded Unused Cohort"),
+    ],
+    notes: [],
+    nodes: [
+      node("Additional analyses", "A second source adds context [@trial2024second].", 2),
+      section,
+      node("Sensitivity check", "The first source supports this as well [@trial2024first].", 0, section.id),
+      node("Source syntax", "This escaped marker remains literal: `[@trial2024excluded]`.", 1),
+    ],
+  };
+}
+
+async function withDir(run: (directory: string) => Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), "reader-project-export-"));
+  try {
+    await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+it.each(["ama", "vancouver"] as const)("writes a %s Word bibliography with one entry per distinct cited key", async (style) => {
+  await withDir(async (root) => {
+    const project = fixture(style);
+    const exported = await writeProjectExport(root, project, createProjectPandoc());
+    expect(exported).toMatchObject({ files: ["draft.md", "references.bib", "draft.docx"], warning: null });
+    const directory = join(root, "exports", project.id, exported.id);
+    const bib = await readFile(join(directory, "references.bib"), "utf8");
+    expect([...bib.matchAll(/^@article\{([^,]+),$/gm)].map((match) => match[1]))
+      .toEqual(["trial2024first", "trial2024second"]);
+    const markdown = await readFile(join(directory, "draft.md"), "utf8");
+    expect(markdown).toContain("## Primary analyses");
+    expect(markdown).toContain("### Sensitivity check");
+    expect(markdown.indexOf("Sensitivity check")).toBeLessThan(markdown.indexOf("Additional analyses"));
+    expect((await readdir(directory)).sort()).toEqual(["draft.docx", "draft.md", "references.bib"]);
+
+    const xml = execFileSync("unzip", ["-p", join(directory, "draft.docx"), "word/document.xml"], { encoding: "utf8" });
+    const bibliography = [...xml.matchAll(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)]
+      .map(([paragraph]) => paragraph)
+      .filter((paragraph) => paragraph.includes('<w:pStyle w:val="Bibliography"'));
+    expect(bibliography).toHaveLength(2);
+    expect(bibliography.filter((paragraph) => paragraph.includes("Retained Primary Cohort"))).toHaveLength(1);
+    expect(bibliography.filter((paragraph) => paragraph.includes("Retained Secondary Cohort"))).toHaveLength(1);
+    expect(xml).not.toContain("Excluded Unused Cohort");
+  });
+});
+
+it("writes plain files when Pandoc is missing and preserves draft verification warnings", async () => {
+  await withDir(async (root) => {
+    const project = fixture("ama");
+    project.nodes[0].issues = [{
+      code: "unsupported-number", text: "99", message: "The evidence does not contain 99.",
+    }];
+    const exported = await writeProjectExport(root, project, createProjectPandoc(join(root, "missing-pandoc")));
+    expect(exported.files).toEqual(["draft.md", "references.bib"]);
+    expect(exported.warning).toContain("The draft has verification warnings.");
+    expect(exported.warning).toContain("Install Pandoc");
+    const directory = join(root, "exports", project.id, exported.id);
+    expect((await readdir(directory)).sort()).toEqual(["draft.md", "references.bib"]);
+    const bib = await readFile(join(directory, "references.bib"), "utf8");
+    expect(bib).toContain("Retained Secondary Cohort");
+    expect(bib).not.toContain("Excluded Unused Cohort");
+  });
+});
