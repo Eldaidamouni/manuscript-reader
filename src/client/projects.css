@@ -546,6 +546,11 @@ ul.project-issues {
   overflow-wrap: anywhere;
 }
 
+/* The sentence a warning means comes first, in the text's own color, so warnings with the same message read apart. */
+.project-issues .issue-sentence {
+  color: var(--ink);
+}
+
 .draft-versions details {
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--line);

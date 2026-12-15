@@ -57,6 +57,9 @@ function DraftEditor({ project, node, draft, onDraft, onSaveNode, onUnassign, as
   });
   const busy = save.isPending || generate.isPending;
 
+  // The same number or citation in two sentences gives the same warning twice; one says it.
+  const issues = node.issues.filter((issue, index, all) =>
+    all.findIndex((other) => other.code === issue.code && other.text === issue.text && other.message === issue.message) === index);
   const status = busy ? "" : dirty ? "Unsaved changes" : !node.draftMd ? "" : node.issues.length ? "" : "Saved. No problems found.";
 
   return (
@@ -87,7 +90,12 @@ function DraftEditor({ project, node, draft, onDraft, onSaveNode, onUnassign, as
           <div className="project-issues">
             <strong>{dirty ? "Found in the saved version" : "Check before using"}</strong>
             <ul aria-label="Draft verification issues">
-              {node.issues.map((issue, index) => <li key={index}>{issue.message}{issue.text && !issue.message.includes(issue.text) && <span>{issue.text}</span>}</li>)}
+              {issues.map((issue, index) => (
+                <li key={index}>
+                  {issue.text && !issue.message.includes(issue.text) && <><span className="issue-sentence">“{issue.text}”</span>{" "}</>}
+                  {issue.message}
+                </li>
+              ))}
             </ul>
           </div>
         )}

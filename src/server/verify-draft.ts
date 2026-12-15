@@ -24,9 +24,14 @@ export function sourceNumbers(text: string) {
   return [...prose.matchAll(numeral)].map((match) => match[0].replace(/,/gu, "").toLowerCase());
 }
 
+/** PDF text can print a gap beside a decimal point or a thousands comma, as in "0. 87" or a line break after "0.", or a minus sign apart from its number. */
+const joinedNumbers = (text: string) => text.replace(/(\d)\s?([.,])\s?(?=\d)/gu, "$1$2")
+  .replace(/[\u2212\u0000-\u0008\u000e-\u001f]\s{0,2}(?=\d)/gu, "-");
+
 export function verifyDraft(markdown: string, evidence: { citekeys: string[]; texts: string[] }): DraftIssue[] {
   const allowedKeys = new Set(evidence.citekeys);
-  const allowedNumbers = new Set(evidence.texts.flatMap(sourceNumbers));
+  // A gap between digits, as in "2.0 9", could be two numbers, so it is not joined.
+  const allowedNumbers = new Set(evidence.texts.flatMap((text) => [...sourceNumbers(text), ...sourceNumbers(joinedNumbers(text))]));
   const issues: DraftIssue[] = [];
 
   for (const sentence of sentenceSpans(markdown)) {

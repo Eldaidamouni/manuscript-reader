@@ -16,7 +16,7 @@ import type { AiPolicy } from '../../src/shared/library'
 import type { LlmProvider } from '../../src/server/adapters/llm'
 import { createApp } from '../../src/server/app'
 import { openDatabase, type ReaderDatabase } from '../../src/server/database'
-import { saveNote, updateNote } from '../../src/server/library-store'
+import { saveHighlight, saveNote, updateNote } from '../../src/server/library-store'
 import { pages, papers } from '../../src/server/schema'
 import { savePaperSummary, saveSummarySuggestions } from '../../src/server/summary-store'
 
@@ -43,7 +43,7 @@ function request(app: TestApp, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELET
   })
 }
 
-function addPaper(db: ReaderDatabase, title: string, aiPolicy: AiPolicy = 'local_only') {
+function addPaper(db: ReaderDatabase, title: string, aiPolicy: AiPolicy = 'local_only', passage?: string) {
   const paperId = ulid()
   const now = new Date()
   db.insert(papers).values({
@@ -53,7 +53,12 @@ function addPaper(db: ReaderDatabase, title: string, aiPolicy: AiPolicy = 'local
   db.insert(pages).values({
     id: ulid(), paperId, pageNumber: 1, text: privateFullText, createdAt: now, updatedAt: now,
   }).run()
-  const note = saveNote(db, paperId, { noteType: 'paper', bodyMd: title + ' enrolled 82 participants.' })
+  // Since M41 a draft needs a highlighted passage or a confirmed summary field, not a note's text alone.
+  const highlightId = passage ? saveHighlight(db, paperId, {
+    kind: 'text', pageNumber: 1, color: 'yellow', style: 'highlight', quote: passage,
+    rects: [{ left: 0.1, top: 0.1, right: 0.5, bottom: 0.12 }],
+  }).id : null
+  const note = saveNote(db, paperId, { noteType: passage ? 'highlight' : 'paper', bodyMd: title + ' enrolled 82 participants.', highlightId })
   if (!note) throw new Error('Could not create fixture note.')
   return { paperId, note }
 }
@@ -164,7 +169,7 @@ describe('M5 project API', () => {
   }))
 
   it('keeps a draft unchanged when evidence changes during generation', () => withDatabase(async ({ db, dataDirectory }) => {
-    const source = addPaper(db, 'Changing evidence')
+    const source = addPaper(db, 'Changing evidence', 'local_only', 'The finding was reported.')
     const provider = providerFor((prompt) => {
       updateNote(db, source.note.id, { bodyMd: 'New source text arrived during generation.' })
       const key = prompt.match(/"citekey":"([^"]+)"/)?.[1]

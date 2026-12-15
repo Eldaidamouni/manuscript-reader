@@ -11,6 +11,11 @@ function scriptedAnswer(prompt: string): string {
   if (prompt.startsWith("TASK: DRAFT_PARAGRAPH")) {
     if (/unsupported-fixture/i.test(prompt)) return "The reported estimate was 987654 [@unassigned-fixture].";
     const key = /"citekey"\s*:\s*"([^"]+)"/i.exec(prompt)?.[1];
+    // Write from the first highlighted passage, so tests can see that it arrived.
+    const quote = /"passage"\s*:\s*\{"pageNumber"\s*:\s*\d+\s*,\s*"quote"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(prompt)?.[1];
+    if (key && quote) return `${(JSON.parse(quote) as string).trim().replace(/\.+$/u, "")} [@${key}].`;
+    // Without a passage, a confirmed field, or a number in a note, the fake finds no finding.
+    if (!quote && !/"fields"\s*:\s*\{"/.test(prompt) && !/"bodyMd"\s*:\s*"[^"]*\d/.test(prompt)) return "NO_FINDING";
     return key ? `The assigned evidence describes follow-up [@${key}].` : "The assigned evidence was insufficient.";
   }
   if (prompt.startsWith("TASK: RANK_ARTICLES")) {

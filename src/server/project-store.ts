@@ -6,7 +6,7 @@ import type { DraftIssue, OutlineNode, Project, ProjectDetails } from '../shared
 import type { ReaderDatabase } from './database'
 import { findPaper, listNotesForPapers, listPapers } from './library-store'
 import { ReaderError } from './reader-error'
-import { draftVersions, notes, outlineNodes, outlineNotes, projectAnswers, projectPapers, projects } from './schema'
+import { draftVersions, highlights, notes, outlineNodes, outlineNotes, projectAnswers, projectPapers, projects } from './schema'
 import { readConfirmedSummary } from './summary-store'
 import { verifyDraft } from './verify-draft'
 
@@ -53,16 +53,28 @@ export function projectPaperIds(db: ReaderDatabase, id: string) {
     .where(eq(projectPapers.projectId, id)).all().map((row) => row.id)
 }
 
+/** The highlighted passages the notes are attached to: text only, never an area's picture or a removed highlight. */
+function notePassages(db: ReaderDatabase, highlightIds: string[]) {
+  if (!highlightIds.length) return new Map<string, { paperId: string; pageNumber: number; quote: string }>()
+  const rows = db.select({ id: highlights.id, paperId: highlights.paperId, pageNumber: highlights.pageNumber, quote: highlights.quote })
+    .from(highlights).where(and(inArray(highlights.id, highlightIds), eq(highlights.kind, 'text'), isNull(highlights.deletedAt))).all()
+  return new Map(rows.flatMap(({ id, paperId, pageNumber, quote }) => quote?.trim() ? [[id, { paperId, pageNumber, quote }] as const] : []))
+}
+
 export function draftEvidence(db: ReaderDatabase, members: Paper[], available: Note[], assigned: string[]) {
   const paperById = new Map(members.map((paper) => [paper.id, paper]))
   const noteById = new Map(available.map((note) => [note.id, note]))
+  const passages = notePassages(db, assigned.flatMap((id) => noteById.get(id)?.highlightId ?? []))
   const references = new Map<string, Paper>()
   const notes = assigned.flatMap((id) => {
     const note = noteById.get(id)
     const paper = note?.paperId ? paperById.get(note.paperId) : undefined
     if (!note || !paper) return []
     references.set(paper.id, paper)
-    return [{ noteId: note.id, citekey: paper.citekey, bodyMd: note.bodyMd }]
+    // A passage goes out only with its own paper, under that paper's AI setting and citation.
+    const found = note.highlightId ? passages.get(note.highlightId) : undefined
+    const passage = found?.paperId === paper.id ? { pageNumber: found.pageNumber, quote: found.quote } : undefined
+    return [{ noteId: note.id, citekey: paper.citekey, bodyMd: note.bodyMd, ...(passage && { passage }) }]
   })
 
   const sources = [...references.values()]
@@ -71,8 +83,14 @@ export function draftEvidence(db: ReaderDatabase, members: Paper[], available: N
     fields: readConfirmedSummary(db, paper.id),
   }))
   const citekeys = sources.flatMap(({ citekey }) => citekey ?? [])
-  const texts = [...notes.map(({ bodyMd }) => bodyMd), ...summaries.flatMap(({ fields }) => Object.values(fields))]
-  return { notes, summaries, sources, citekeys, texts }
+  const quotes = notes.flatMap(({ passage }) => passage?.quote ?? [])
+  const fields = summaries.flatMap(({ fields }) => Object.values(fields))
+  // A page number is where a passage is, not something it says, so it is not evidence for a number.
+  const texts = [...notes.map(({ bodyMd }) => bodyMd), ...quotes, ...fields]
+  // Whether a note states a finding is for the model to judge, but a few words alone ("Add to intro") cannot.
+  const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0
+  const worthAsking = quotes.length > 0 || fields.length > 0 || notes.some(({ bodyMd }) => wordsOf(bodyMd) >= 4)
+  return { notes, summaries, sources, citekeys, texts, worthAsking }
 }
 
 function readNodes(db: ReaderDatabase, id: string, members: Paper[], notes: Note[]) {
