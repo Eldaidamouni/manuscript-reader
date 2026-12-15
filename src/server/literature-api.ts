@@ -7,6 +7,7 @@ import { z } from 'zod'
 import {
   literatureQuestionSchema,
   literatureSearchInputSchema,
+  maxLoaded,
   pmidSchema,
   type LiteratureContext,
 } from '../shared/literature'
@@ -30,7 +31,7 @@ import { aiPolicyError, normalizeSelection } from './ai-policy'
 import type { ReaderDatabase } from './database'
 import { papers } from './schema'
 import { findHighlight, findPaper, readPage } from './library-store'
-import { findSearch, listSearches, queueSearchResult, saveSearch, setSearchSummary } from './literature-store'
+import { appendSearchPage, findSearch, listSearches, queueSearchResult, saveSearch, setSearchSummary } from './literature-store'
 import { importPaperPdf, maxPdfSize } from './pdf-library'
 import { ReaderError } from './reader-error'
 import { rankingCost } from './ai-prices'
@@ -236,11 +237,24 @@ export function registerLiteratureRoutes(
       const input = context.req.valid('json')
       const source = validateContext(db, input.context)
       // Only the accepted, editable query goes to PubMed; the original selection stays in Reader.
-      const results = await queryPubMed(() => pubMed().search(input.query, context.req.raw.signal))
-      const search = saveSearch(db, { ...input, context: source, source: 'pubmed' }, results)
+      const { total, next, records } = await queryPubMed(() => pubMed().page(input.query, 0, context.req.raw.signal))
+      const search = saveSearch(db, { ...input, context: source, source: 'pubmed', matched: total, considered: next }, records)
       return context.json(search, 201)
     },
   )
+
+  app.post('/api/literature/searches/:id/more', async (context) => {
+    const search = findSearch(db, context.req.param('id'))
+    if (!search) return context.notFound()
+    if (search.source !== 'pubmed') throw new ReaderError(409, 'Only PubMed searches can load more articles.')
+    if (search.results.length >= maxLoaded) throw new ReaderError(409, `Reader shows the first ${maxLoaded} articles of a search.`)
+    // Searches saved before the position was kept never skipped anything, so their length is the position.
+    const start = search.considered ?? search.results.length
+    if (search.matched !== null && start >= search.matched) throw new ReaderError(409, 'PubMed has no more articles for this search.')
+    const page = await queryPubMed(() => pubMed().page(search.query, start, context.req.raw.signal))
+    const loaded = appendSearchPage(db, search.id, page)
+    return loaded ? context.json(loaded) : context.notFound()
+  })
 
   app.post('/api/literature/searches/:id/summarize', async (context) => {
     const search = findSearch(db, context.req.param('id'))
@@ -256,7 +270,7 @@ export function registerLiteratureRoutes(
     const text = await generate(search.context ?? undefined, {
       task: 'pubmed-abstract-summary', system: abstractSystem, prompt,
     })
-    const summary = verifyPubmedSummary(text, evidence.map(({ pmid }) => pmid))
+    const summary = { ...verifyPubmedSummary(text, evidence.map(({ pmid }) => pmid)), covered: search.results.length }
     setSearchSummary(db, search.id, summary)
     return context.json(summary)
   })

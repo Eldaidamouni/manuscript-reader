@@ -8,6 +8,7 @@ import { highlightInputSchema } from '../shared/spike'
 import { registerAiRoutes, type AiOptions } from './ai-api'
 import { hasRunningAnswers } from './ai-jobs'
 import { createAiConnection } from './ai-connection'
+import { getCrossrefProvider } from './adapters/crossref'
 import { getPmcProvider } from './adapters/pmc'
 import { getPubMedProvider } from './adapters/pubmed'
 import { getUnpaywallProvider } from './adapters/unpaywall'
@@ -45,6 +46,7 @@ export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirec
     getPubMed: settings?.getPubMed ?? (() => getPubMedProvider(contact.environment())),
     getPmc: settings?.getPmc ?? (() => getPmcProvider(contact.environment())),
     getUnpaywall: settings?.getUnpaywall ?? (() => getUnpaywallProvider(contact.environment())),
+    getCrossref: settings?.getCrossref ?? (() => getCrossrefProvider(contact.environment())),
   }
 
   app.onError((error, context) => {

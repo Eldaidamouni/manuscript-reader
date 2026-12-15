@@ -38,7 +38,13 @@ export const literatureResultSchema = pubMedRecordSchema.extend({
 export const literatureSummarySchema = z.object({
   text: z.string(),
   omitted: z.number().int().nonnegative(),
+  /** How many of the search's articles the summary read. Missing in summaries saved before more could be loaded. */
+  covered: z.number().int().nonnegative().optional(),
 });
+
+/** Find papers loads PubMed's articles this many at a time, up to `maxLoaded` a search. */
+export const pubMedPage = 20;
+export const maxLoaded = 100;
 
 export const literatureSearchSchema = z.object({
   id: z.ulid(),
@@ -50,7 +56,10 @@ export const literatureSearchSchema = z.object({
   summary: literatureSummarySchema.nullable(),
   /** How many articles PubMed has for the query, when it was asked. */
   matched: z.number().int().nonnegative().nullable(),
-  /** How many of them Claude chose from. */
+  /**
+   * How many of them, in PubMed's order, Reader has read: for a project, the ones Claude chose from;
+   * for Find papers, where the next page starts.
+   */
   considered: z.number().int().nonnegative().nullable(),
   createdAt: z.string(),
 });

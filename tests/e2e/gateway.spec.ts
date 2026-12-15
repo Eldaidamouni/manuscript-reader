@@ -70,8 +70,11 @@ test("two people share a browser: join, read, sign out, and never see each other
     await page.goto(`${url}/settings`);
     await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
     await expect(page.getByText("Data folder")).toHaveCount(0);
-    await page.getByLabel("Your email").fill("ann@example.test");
-    await page.getByRole("button", { name: "Save email" }).click();
+    // A model on the server's own computer is the host's, so a shared Reader offers none.
+    await expect(page.getByRole("region", { name: "Local AI model" })).toHaveCount(0);
+    const pubmed = page.getByRole("region", { name: "PubMed and free PDFs" });
+    await pubmed.getByLabel("Your email").fill("ann@example.test");
+    await pubmed.getByRole("button", { name: "Save email" }).click();
     await expect(page.getByText("Saved. You can search PubMed.")).toBeVisible();
 
     await account("Ann").click();

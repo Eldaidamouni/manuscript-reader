@@ -60,6 +60,9 @@ export const aiSettingsSchema = z.object({
     defaultModel: z.string(),
     models: z.array(claudeModelSchema),
     pricesCheckedOn: z.string(),
+    /** The model saved with the Claude key, which may differ from the one in use. */
+    claudeModel: z.string().nullable(),
+    localModel: z.object({ baseUrl: z.string(), model: z.string() }).nullable(),
   }),
 });
 
@@ -75,6 +78,11 @@ export const aiConnectionInputSchema = z.object({
 }).strict();
 export const aiConnectionTestSchema = z.object({ apiKey: apiKeySchema.optional() }).strict();
 export const aiConnectionResultSchema = z.object({ models: z.array(z.string()) });
+/** Ollama's address on this computer. */
+export const defaultLocalModelUrl = "http://127.0.0.1:11434/v1";
+const localAddressSchema = z.string().trim().min(1).max(500);
+export const localModelInputSchema = z.object({ baseUrl: localAddressSchema, model: z.string().trim().min(1).max(200) }).strict();
+export const localModelTestSchema = z.object({ baseUrl: localAddressSchema }).strict();
 
 const usageTotals = {
   costMicros: z.number().int().nonnegative(),

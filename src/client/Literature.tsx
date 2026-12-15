@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown, Search, Sparkles } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { libraryHighlightSchema, paperSchema } from "../shared/library";
-import { literatureQuestionSchema, literatureSearchSchema, literatureSummarySchema } from "../shared/literature";
+import { literatureQuestionSchema, literatureSearchSchema, literatureSummarySchema, maxLoaded, pubMedPage } from "../shared/literature";
 import type { LiteratureContext, LiteratureSearch } from "../shared/literature";
 import { studyLabel } from "../shared/passages";
 import { libraryJson, libraryRequest } from "./libraryRequest";
@@ -29,6 +29,15 @@ function byline({ authors, journal, year }: Article) {
 
 function searchTitle({ source, question }: LiteratureSearch) {
   return source === "similar" ? "Similar articles" : question;
+}
+
+/** How many more articles PubMed can give this search, as one page: 0 when there are none or Reader's ceiling is reached. */
+function nextPage({ source, results, matched, considered }: LiteratureSearch) {
+  if (source !== "pubmed" || results.length >= maxLoaded) return 0;
+  const room = maxLoaded - results.length;
+  // A search saved before the total was kept ended at 20 when PubMed had more.
+  if (matched === null) return results.length >= pubMedPage ? Math.min(pubMedPage, room) : 0;
+  return Math.max(0, Math.min(pubMedPage, matched - (considered ?? results.length), room));
 }
 
 function SearchForm({ context, initial, search, close }: {
@@ -115,11 +124,16 @@ function AbstractSummary({ search, open }: { search: LiteratureSearch; open: (pm
   const body = (text || "No sentences passed PMID verification.")
     .replace(/(\[PMID:\s*\d+\]\.?) - /gi, "$1\n- ").replace(/^(\s*(?:[-*•]\s+)?)\*\*\s+/gm, "$1");
   const cited = new Set([...text.matchAll(/\[PMID:\s*(\d+)\]/gi)].map((match) => match[1]));
-  const uncited = search.results.filter(({ pmid }) => !cited.has(pmid));
+  // Articles loaded after the summary were never read, so they are not "not cited".
+  const covered = Math.min(search.summary.covered ?? search.results.length, search.results.length);
+  const uncited = search.results.slice(0, covered).filter(({ pmid }) => !cited.has(pmid));
   return (
     <section className="article-detail" aria-label="Summary from abstracts only">
       <h2>Summary from abstracts only</h2>
       <p className="article-byline">Claude read only the abstracts in this list. Check the papers themselves before citing anything.</p>
+      {covered < search.results.length && (
+        <p className="literature-note">This summary read the first {articles(covered)}. Summarize again to include all {search.results.length}.</p>
+      )}
       <Markdown text={body} renderText={(start, end) => body.slice(start, end).split(/(\[PMID:\s*\d+\])/i).map((part, index) => {
         const pmid = /^\[PMID:\s*(\d+)\]$/i.exec(part)?.[1];
         const article = search.results.find((result) => result.pmid === pmid);
@@ -193,6 +207,14 @@ function Results({ search, update }: { search: LiteratureSearch; update: (change
     mutationFn: () => libraryRequest(`${api}/searches/${search.id}/summarize`, literatureSummarySchema, libraryJson("POST", {})),
     onSuccess: (summary) => { update((record) => ({ ...record, summary })); setChosen("summary"); },
   });
+  const more = useMutation({
+    mutationKey: ["more-articles", search.id],
+    mutationFn: () => libraryRequest(`${api}/searches/${search.id}/more`, literatureSearchSchema, libraryJson("POST", {})),
+    onSuccess: (loaded) => update((record) => ({ ...loaded, summary: loaded.summary ?? record.summary })),
+  });
+  const coming = nextPage(search);
+  const unseen = search.matched !== null && search.matched > results.length;
+  const ceiling = unseen && results.length >= maxLoaded;
 
   async function add(list: Article[]) {
     setFailures([]);
@@ -223,7 +245,11 @@ function Results({ search, update }: { search: LiteratureSearch; update: (change
           <input type="checkbox" aria-label="Select all articles that are not in the library" disabled={!available.length || !!progress}
             checked={available.length > 0 && selected.length === available.length}
             onChange={(event) => setTicked(new Set(event.target.checked ? available.map(({ pmid }) => pmid) : []))} />
-          <span role="status">{progress ? `Adding ${progress.done + 1} of ${progress.total}…` : selected.length ? `${selected.length} selected` : articles(results.length)}</span>
+          <span role="status">
+            {progress ? `Adding ${progress.done + 1} of ${progress.total}…`
+              : selected.length ? `${selected.length} selected`
+              : unseen ? `Showing ${results.length.toLocaleString()} of ${search.matched?.toLocaleString()}` : articles(results.length)}
+          </span>
         </label>
         {selected.length > 0 && (
           <button type="button" className="primary-action" disabled={!!progress} onClick={() => void add(selected)}>Add {articles(selected.length)}</button>
@@ -261,6 +287,17 @@ function Results({ search, update }: { search: LiteratureSearch; update: (change
               </button>
             </li>
           ))}
+          {(coming > 0 || ceiling || (unseen && order === "newest")) && (
+            <li className="load-more">
+              <div>
+                {unseen && order === "newest" && <p>Newest first sorts only these {results.length}.</p>}
+                {coming > 0
+                  ? <button type="button" className="secondary-action" disabled={more.isPending} onClick={() => more.mutate()}>{more.isPending ? "Loading…" : `Load ${coming} more`}</button>
+                  : ceiling && <p>Reader shows the first {maxLoaded}. Narrow the search to see others.</p>}
+                {more.isError && <p className="reading-error" role="alert">{more.error.message}</p>}
+              </div>
+            </li>
+          )}
         </ul>
         <div className="search-reading">
           <button type="button" className="text-action search-back" onClick={() => setChosen(null)}><ArrowLeft size={15} aria-hidden="true" />All articles</button>

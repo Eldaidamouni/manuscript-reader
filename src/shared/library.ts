@@ -157,3 +157,12 @@ export const paperIdsSchema = z.object({ paperIds: z.array(z.ulid()).min(1).max(
 export const contactSchema = z.object({ email: z.string().nullable(), source: z.enum(["saved", "environment"]).nullable() });
 export type Contact = z.infer<typeof contactSchema>;
 export const contactUpdateSchema = z.object({ email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).nullable() }).strict();
+const settingSource = z.enum(["saved", "environment"]).nullable();
+/** What Settings may know about the NCBI key: only whether one is set, never the key. */
+export const serviceSettingsSchema = z.object({
+  ncbiKey: z.object({ source: settingSource }),
+  crossref: z.object({ email: z.string().nullable(), source: settingSource }),
+});
+export type ServiceSettings = z.infer<typeof serviceSettingsSchema>;
+// NCBI keys are 36 letters and digits. A little room either way allows for a change of format.
+export const ncbiKeyUpdateSchema = z.object({ apiKey: z.string().trim().regex(/^[A-Za-z0-9]{20,100}$/).nullable() }).strict();

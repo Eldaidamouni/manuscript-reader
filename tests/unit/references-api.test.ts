@@ -54,7 +54,7 @@ describe('M4 references API', () => {
     const byPmid = vi.fn<PubMedProvider['byPmid']>(async () => ({ ...reference, pmid }))
     const app = createApp(db, dataDirectory, {
       getCrossref: () => ({ byDoi }),
-      getPubMed: () => ({ byPmid, search: async () => [], similar: async () => [], count: async () => 0 }),
+      getPubMed: () => ({ byPmid, search: async () => [], page: async () => ({ total: 0, next: 0, records: [] }), similar: async () => [], count: async () => 0 }),
     })
     const path = '/api/references/resolve'
     const doiResult = await request(app, 'POST', path, { source: 'doi', identifier: 'https://doi.org/' + doi.toUpperCase() })

@@ -7,7 +7,7 @@ import { readerStorageSchema } from "../../src/shared/storage";
 import { apiKey, startAnthropic } from "../e2e/anthropic-stand-in";
 import { selectFixtureTitle } from "../e2e/paper-fixtures";
 import { launchApp } from "./launch";
-import { startNowhere, startPubMed, startZotero } from "./stand-ins";
+import { startLocalModel, startNowhere, startPubMed, startZotero } from "./stand-ins";
 
 // Every outside service points at a local stand-in, so the app never reaches the internet in these tests.
 let root: string;
@@ -39,7 +39,7 @@ async function importSample(page: Page, origin: string) {
 
 test("Claude, PubMed, and the theme work in the app", async () => {
   const anthropic = await startAnthropic();
-  const pubmed = await startPubMed();
+  const pubmed = await startPubMed({ total: 45 });
   try {
     const launched = await launchApp(root, { env: { ...offline(), READER_ANTHROPIC_URL: anthropic.url, NCBI_BASE_URL: pubmed.url } });
     app = launched.app;
@@ -64,8 +64,14 @@ test("Claude, PubMed, and the theme work in the app", async () => {
     await page.goto(origin + "/literature");
     await page.getByRole("textbox", { name: "Question", exact: true }).fill("orthostatic hypotension elderly");
     await page.getByRole("button", { name: "Search these words as typed" }).click();
-    await expect(page.getByRole("list", { name: "Articles" }).getByRole("listitem")).toHaveCount(20);
+    const articles = page.getByRole("list", { name: "Articles" }).locator(":scope > li:not(.load-more)");
+    await expect(articles).toHaveCount(20);
     expect(pubmed.requests.some((request) => request.includes("esearch.fcgi"))).toBe(true);
+    const results = page.getByRole("region", { name: "PubMed results" });
+    await expect(results.getByRole("status")).toHaveText("Showing 20 of 45");
+    await results.getByRole("button", { name: "Load 20 more" }).click();
+    await expect(articles).toHaveCount(40);
+    await expect(results.getByRole("status")).toHaveText("Showing 40 of 45");
 
     // Ask Claude about a paper.
     const paper = await importSample(page, origin);
@@ -83,6 +89,64 @@ test("Claude, PubMed, and the theme work in the app", async () => {
   } finally {
     await anthropic.stop();
     await pubmed.stop();
+  }
+});
+
+test("an NCBI key, a Crossref email, and a local model are set in the app's Settings", async () => {
+  const pubmed = await startPubMed();
+  const crossref = await startNowhere();
+  const model = await startLocalModel();
+  const ncbiKey = "0123456789abcdef0123456789abcdef0a1b";
+  try {
+    const launched = await launchApp(root, { env: { ...offline(), NCBI_BASE_URL: pubmed.url, CROSSREF_BASE_URL: crossref.url } });
+    app = launched.app;
+    const { page, origin } = launched;
+
+    await page.goto(origin + "/settings");
+    const pubmedSettings = page.getByRole("region", { name: "PubMed and free PDFs" });
+    await pubmedSettings.getByLabel("Your email").fill("reader@example.test");
+    await pubmedSettings.getByRole("button", { name: "Save email" }).click();
+    await expect(pubmedSettings.getByText("Saved. You can search PubMed.")).toBeVisible();
+    await pubmedSettings.getByLabel("NCBI API key (optional)").fill(ncbiKey);
+    await pubmedSettings.getByRole("button", { name: "Save key" }).click();
+    await expect(pubmedSettings.getByText(/Key saved/)).toBeVisible();
+    const crossrefSettings = page.getByRole("region", { name: "Crossref" });
+    await crossrefSettings.getByLabel("Your email").fill("reader@example.test");
+    await crossrefSettings.getByRole("button", { name: "Save email" }).click();
+    await expect(crossrefSettings.getByText("Saved.", { exact: true })).toBeVisible();
+    const local = page.getByRole("region", { name: "Local AI model" });
+    await local.getByLabel("Address").fill(model.url + "v1");
+    await local.getByRole("button", { name: "Find models" }).click();
+    await expect(local.getByText(/Found 1 model/)).toBeVisible();
+    await local.getByRole("button", { name: "Use this model" }).click();
+    await expect(local.getByText("In use", { exact: true })).toBeVisible();
+    expect(await page.content()).not.toContain(ncbiKey);
+
+    // The key goes to PubMed with a search, and the email to Crossref with a DOI lookup.
+    await page.goto(origin + "/literature");
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("orthostatic hypotension elderly");
+    await page.getByRole("button", { name: "Search these words as typed" }).click();
+    await expect(page.getByRole("list", { name: "Articles" }).getByRole("listitem")).toHaveCount(20);
+    const searches = pubmed.bodies.filter(Boolean);
+    expect(searches.length).toBeGreaterThan(0);
+    expect(searches.every((body) => new URLSearchParams(body).get("api_key") === ncbiKey)).toBe(true);
+    await page.request.post(origin + "/api/references/resolve", { data: { source: "doi", identifier: "10.1000/example" } });
+    expect(crossref.requests.some((request) => request.includes("mailto=reader%40example.test"))).toBe(true);
+
+    // A paper kept to local AI is answered by the model on this computer.
+    const paper = await importSample(page, origin);
+    expect(paper.aiPolicy).toBe("local_only");
+    await page.goto(`${origin}/paper/${paper.id}`);
+    await page.getByRole("tab", { name: "Ask AI", exact: true }).click();
+    const chat = page.getByRole("region", { name: "Ask AI", exact: true });
+    await chat.getByRole("textbox", { name: "Question" }).fill("How long was follow-up?");
+    await chat.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(chat.getByRole("article")).toContainText("6.2 years");
+    expect(model.requests).toContain("/v1/chat/completions");
+  } finally {
+    await pubmed.stop();
+    await crossref.stop();
+    await model.stop();
   }
 });
 

@@ -162,6 +162,15 @@ it('gives nobody the settings of the host, and encrypts each Claude key for one 
   expect((await settings(bo)).connection.source).toBeNull()
   await call(ann, 'PUT', '/api/contact', { email: 'ann@example.test' })
   expect(await (await call(bo, 'GET', '/api/contact')).json()).toEqual({ email: null, source: null })
+
+  // An NCBI key is kept for one person, encrypted. A model on the server's localhost belongs to the host.
+  const ncbiKey = 'abcdef0123456789abcdef0123456789abcd'
+  expect((await call(ann, 'PUT', '/api/contact/ncbi-key', { apiKey: ncbiKey })).status).toBe(200)
+  expect(await (await call(ann, 'GET', '/api/contact/services')).json()).toMatchObject({ ncbiKey: { source: 'saved' } })
+  expect(await (await call(bo, 'GET', '/api/contact/services')).json()).toMatchObject({ ncbiKey: { source: null } })
+  expect((await readFile(join(library(ann), 'ncbi-api-key.json'), 'utf8')).includes(ncbiKey)).toBe(false)
+  expect((await call(ann, 'PUT', '/api/ai/local-model', { baseUrl: 'http://127.0.0.1:11434/v1', model: 'llama3.2' })).status).toBe(403)
+  expect((await call(ann, 'POST', '/api/ai/local-model/test', { baseUrl: 'http://127.0.0.1:11434/v1' })).status).toBe(403)
 })
 
 it('lets only the owner manage people, escapes names, and stops the Reader of an account that is turned off', async () => {

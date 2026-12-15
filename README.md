@@ -44,7 +44,7 @@ Word files are converted to PDF on this computer. The Mac app does this by itsel
 
 Open **Settings**, paste an Anthropic API key, choose a model, and save. The key is stored in `ai-credentials.json` in the data folder, readable only by your account. Backups and library archives leave it out. The connection test lists the available models and sends no paper text.
 
-To use a local Ollama or another compatible endpoint, copy the settings from `.env.example` to `.env` and restart Reader. A provider set there takes priority over a saved key. Use `fake` for an offline smoke test.
+To use a model on your own computer, such as one from Ollama, open **Local AI model** in **Settings**, choose **Find models**, pick one, and choose **Use this model**. The address must be on this computer. While a local model is on, Reader uses it instead of Claude, so papers set to local AI only can be asked about. A saved Claude key stays saved. Run from source, the AI settings in `.env.example` can also be copied to `.env`. A provider set there takes priority over both. Use `fake` for an offline smoke test.
 
 Ask AI is a chat. Claude sees the earlier questions in the same conversation, and answers finish on the server even when you open another screen or close the tab. Select a question to collapse its answer. Reader asks Anthropic to keep the paper's text ready for about five minutes, so follow-up questions in that time cost much less.
 
@@ -54,7 +54,7 @@ The per-paper AI policy controls which provider may receive its text. New import
 
 ## PubMed lookup
 
-Enter your email in **Settings** to search PubMed and to attach published open-access PDFs through Unpaywall. Run from source, `NCBI_EMAIL` and `UNPAYWALL_EMAIL` in `.env` do the same, and `NCBI_API_KEY` is optional. If the PDF is unavailable, the reference still appears in the library.
+Enter your email in **Settings** to search PubMed and to attach published open-access PDFs through Unpaywall. An NCBI API key is optional and lets PubMed answer faster. Reader keeps it in `ncbi-api-key.json` in the data folder, readable only by your account, and never shows it again. Backups and library archives leave it out. An email for Crossref, which fills in details from a DOI, is optional too. Run from source, `NCBI_EMAIL`, `UNPAYWALL_EMAIL`, `NCBI_API_KEY`, and `CROSSREF_EMAIL` in `.env` do the same, and values saved in Settings replace them. If the PDF is unavailable, the reference still appears in the library.
 
 In a project, **Find articles** writes a PubMed search, shows how many articles match, and ranks up to 300 by abstract. Choose which to add. Reader then looks for free PDFs in PubMed Central's public store and through Unpaywall, and lists the papers that still need one.
 

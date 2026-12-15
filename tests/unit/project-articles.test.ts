@@ -50,7 +50,7 @@ async function withProject(
 
 function openTools(db: ReturnType<typeof openDatabase>['db'], directory: string, stream: LlmProvider['stream'], findPdf: UnpaywallProvider['findPdf'] | null, records: PubMedRecord[], findPmc?: PmcProvider['findPdf']) {
   const search = vi.fn<PubMedProvider['search']>(async () => records)
-  const pubMed: PubMedProvider = { search, count: async () => 340, byPmid: async () => null, similar: async () => [] }
+  const pubMed: PubMedProvider = { search, count: async () => 340, page: async () => ({ total: 0, next: 0, records: [] }), byPmid: async () => null, similar: async () => [] }
   const provider: LlmProvider = { name: 'anthropic', model: 'claude-opus-5-5', baseUrl: new URL('https://api.anthropic.com'), stream: vi.fn(stream) }
   const app = createApp(db, directory, { getProvider: () => provider, getPubMed: () => pubMed, getUnpaywall: () => findPdf && { findPdf, locate: async (wanted) => wanted === '10.1000/13' ? { free: true, url: 'https://journal.example/13.pdf', pdf: true } : null }, getPmc: () => findPmc ? { findPdf: findPmc } : null })
   const origin = 'http://127.0.0.1'

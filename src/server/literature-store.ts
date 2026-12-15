@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import type { LiteratureContext, LiteratureSearch, LiteratureSummary, PubMedRecord } from '../shared/literature'
+import { maxLoaded, type LiteratureContext, type LiteratureSearch, type LiteratureSummary, type PubMedRecord } from '../shared/literature'
 import type { ReaderDatabase } from './database'
 import { normalizeDoi, normalizePmid } from './identifiers'
 import { findPaper } from './library-store'
@@ -82,6 +82,37 @@ export function saveSearch(
     }
     return withResults(tx, [row])[0]
   })
+}
+
+/**
+ * Add the next page of a Find papers search below the articles already shown, in PubMed's order.
+ * Articles already in the search are skipped, but the position still moves past them.
+ */
+export function appendSearchPage(
+  db: ReaderDatabase, id: string, page: { total: number; next: number; records: PubMedRecord[] },
+) {
+  return db.transaction((tx) => {
+    const row = tx.select().from(searches).where(eq(searches.id, id)).get()
+    if (!row) return undefined
+    const shown = tx.select({ pmid: searchResults.pmid, rank: searchResults.rank }).from(searchResults)
+      .where(eq(searchResults.searchId, id)).all()
+    const known = new Set(shown.map(({ pmid }) => pmid))
+    let rank = Math.max(0, ...shown.map((result) => result.rank))
+    const now = new Date()
+    for (const record of page.records) {
+      if (known.size >= maxLoaded) break
+      if (known.has(record.pmid)) continue
+      known.add(record.pmid)
+      rank += 1
+      tx.insert(searchResults).values({ id: ulid(), searchId: id, pmid: record.pmid, record, rank, createdAt: now, updatedAt: now }).run()
+    }
+    // A summary from before this load read only the articles shown then.
+    const summary = row.summary && row.summary.covered === undefined ? { ...row.summary, covered: shown.length } : row.summary
+    tx.update(searches).set({
+      matched: page.total, considered: Math.max(row.considered ?? shown.length, page.next), summary, updatedAt: now,
+    }).where(eq(searches.id, id)).run()
+    return withResults(tx, [tx.select().from(searches).where(eq(searches.id, id)).get()!])[0]
+  }, { behavior: 'immediate' })
 }
 
 export function setSearchSummary(db: ReaderDatabase, id: string, summary: LiteratureSummary) {

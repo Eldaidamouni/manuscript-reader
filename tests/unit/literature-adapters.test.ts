@@ -104,6 +104,29 @@ describe("PubMed adapter contract", () => {
     expect(sent).toEqual([100, 100, 50]);
   });
 
+  it("reads one page of a search and PubMed's total from the same esearch", async () => {
+    const ids = Array.from({ length: 20 }, (_, index) => String(5000 + index));
+    const request = vi.fn<typeof fetch>(async (_url, init) => {
+      const form = init?.body as URLSearchParams;
+      if (form.has("term")) return Response.json({ esearchresult: { idlist: ids, count: "1234" } });
+      // efetch leaves one PMID out; the next page must still start after it.
+      const part = (form.get("id")?.split(",") ?? []).filter((id) => id !== "5003");
+      return new Response(`<PubmedArticleSet>${part.map((id) => `<PubmedArticle><MedlineCitation><PMID>${id}</PMID><Article><ArticleTitle>Study ${id}</ArticleTitle></Article></MedlineCitation></PubmedArticle>`).join("")}</PubmedArticleSet>`);
+    });
+    const provider = createPubMedProvider({ baseUrl: origin, email: "a@example.test", tool: "reader", timeoutMs: 500 }, request, new RollingRequestLimiter(10));
+    const page = await provider.page("troponin", 40);
+    expect(page.total).toBe(1234);
+    expect(page.next).toBe(60);
+    expect(page.records.map((record) => record.pmid)).toEqual(ids.filter((id) => id !== "5003"));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(Object.fromEntries(request.mock.calls[0][1]?.body as URLSearchParams))
+      .toMatchObject({ db: "pubmed", term: "troponin", retstart: "40", retmax: "20", sort: "relevance", retmode: "json" });
+
+    request.mockImplementation(async () => Response.json({ esearchresult: { idlist: [], count: "40" } }));
+    await expect(provider.page("troponin", 40)).resolves.toEqual({ total: 40, next: 40, records: [] });
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
   it("waits and tries again when PubMed is busy, then explains", async () => {
     const busy = (after?: string) => new Response("", { status: 429, headers: after ? { "retry-after": after } : {} });
     const replies = [busy("2"), busy(), Response.json({ esearchresult: { idlist: [], count: "7" } })];

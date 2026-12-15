@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
-import { pmidSchema, type PubMedRecord } from "../../../shared/literature";
+import { pmidSchema, pubMedPage, type PubMedRecord } from "../../../shared/literature";
 import {
   boundedText, isEmail, requestSignal, serviceBaseUrl, settingTime, type FetchRequest,
 } from "../literature-http";
@@ -9,7 +9,7 @@ import { RollingRequestLimiter, sharedPubMedLimiter } from "./limiter";
 import { parsePubMedRecords, parseSimilarPmids } from "./xml";
 
 const defaultUrl = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
-const topRecords = 20;
+const topRecords = pubMedPage;
 const maxBytes = 8 * 1024 * 1024;
 const busyRetries = 3;
 const recordsPerRequest = 100;
@@ -21,8 +21,19 @@ const searchSchema = z.object({
   }),
 });
 
+/** One page of a search in PubMed's best-match order. */
+export interface PubMedPage {
+  /** How many articles PubMed has for the search. */
+  total: number;
+  /** Where the following page starts. Records PubMed listed but could not return still count. */
+  next: number;
+  records: PubMedRecord[];
+}
+
 export interface PubMedProvider {
   search(query: string, signal?: AbortSignal, limit?: number): Promise<PubMedRecord[]>;
+  /** The page of `pubMedPage` articles that starts at `start`, with the total from the same request. */
+  page(query: string, start: number, signal?: AbortSignal): Promise<PubMedPage>;
   /** How many articles match, without fetching them. */
   count(query: string, signal?: AbortSignal): Promise<number>;
   byPmid(pmid: string, signal?: AbortSignal): Promise<PubMedRecord | null>;
@@ -79,6 +90,10 @@ export function createPubMedProvider(
         response = await send();
       }
       if (!response.ok) {
+        // NCBI answers a key it does not know with HTTP 400 and "API key invalid".
+        if (response.status === 400 && config.apiKey && /api.key/i.test(await boundedText(response, 10_000).catch(() => ""))) {
+          throw new PubMedProviderError("NCBI did not accept your NCBI API key. Check it in Settings, or remove it to search without one.");
+        }
         await response.body?.cancel().catch(() => undefined);
         if (response.status === 429) throw new PubMedProviderError("PubMed is busy. Wait a minute, then try again.");
         throw new PubMedProviderError(`PubMed returned HTTP ${response.status}.`);
@@ -115,6 +130,17 @@ export function createPubMedProvider(
         return Number(esearchresult.count ?? 0);
       }, signal);
     },
+    async page(term, start, signal) {
+      if (!term.trim()) return { total: 0, next: start, records: [] };
+      const found = await query("esearch.fcgi", {
+        db: "pubmed", term, retmode: "json", retstart: String(start), retmax: String(pubMedPage), sort: "relevance",
+      }, (body) => {
+        const { esearchresult } = searchSchema.parse(JSON.parse(body));
+        if (esearchresult.ERROR) throw new PubMedProviderError();
+        return { total: Number(esearchresult.count ?? 0), ids: esearchresult.idlist };
+      }, signal);
+      return { total: found.total, next: start + found.ids.length, records: await fetchRecords(found.ids, signal) };
+    },
     async search(term, signal, limit = topRecords) {
       if (!term.trim()) return [];
       const ids = await query("esearch.fcgi", { db: "pubmed", term, retmode: "json", retmax: String(limit), sort: "relevance" }, (body) => {
@@ -145,6 +171,10 @@ function createFakePubMedProvider(): PubMedProvider {
   return {
     async count(term, signal) {
       return (await this.search(term, signal)).length;
+    },
+    async page(term, start, signal) {
+      const records = await this.search(term, signal);
+      return { total: records.length, next: Math.min(records.length, start + pubMedPage), records: records.slice(start, start + pubMedPage) };
     },
     async search(term, signal) {
       signal?.throwIfAborted();

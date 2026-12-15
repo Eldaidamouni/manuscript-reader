@@ -5,7 +5,7 @@ import { validator } from 'hono/validator'
 import { z } from 'zod'
 
 import {
-  aiConnectionInputSchema, aiConnectionTestSchema, aiSettingsUpdateSchema, askInputSchema, type AiAnswer, type AskInput,
+  aiConnectionInputSchema, aiConnectionTestSchema, aiSettingsUpdateSchema, askInputSchema, localModelInputSchema, localModelTestSchema, type AiAnswer, type AskInput,
 } from '../shared/ai'
 import type { Page, Paper } from '../shared/library'
 import {
@@ -303,6 +303,21 @@ export function registerAiRoutes(
   app.post('/api/ai/connection/test', bodyLimit({ maxSize: 2048 }),
     jsonBody(aiConnectionTestSchema, 'Enter a valid API key.'), async (context) =>
       context.json({ models: await connection.test(context.req.valid('json').apiKey, context.req.raw.signal) }))
+
+  app.put('/api/ai/local-model', bodyLimit({ maxSize: 2048 }),
+    jsonBody(localModelInputSchema, 'Enter the address and the name of the model.'), async (context) => {
+      await connection.saveLocal(context.req.valid('json'))
+      return context.json(settings())
+    })
+
+  app.delete('/api/ai/local-model', async (context) => {
+    await connection.removeLocal()
+    return context.json(settings())
+  })
+
+  app.post('/api/ai/local-model/test', bodyLimit({ maxSize: 2048 }),
+    jsonBody(localModelTestSchema, 'Enter the address of the model.'), async (context) =>
+      context.json({ models: await connection.testLocal(context.req.valid('json').baseUrl, context.req.raw.signal) }))
 
   app.get('/api/usage', (context) => {
     const month = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(context.req.query('month') ?? '')

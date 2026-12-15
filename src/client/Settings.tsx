@@ -8,6 +8,8 @@ import { aiSettingsKey } from "./aiRequest";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 import { readerNavigationShortcuts } from "./keyboard";
 import RecentlyDeleted from "./RecentlyDeleted";
+import LocalModelSettings from "./LocalModelSettings";
+import { CrossrefContact, NcbiKey } from "./ServiceSettings";
 import StorageSettings from "./StorageSettings";
 import { readTheme, saveTheme, type Theme } from "./theme";
 import "./ai.css";
@@ -55,6 +57,7 @@ function PubMedContact() {
       </form>
       {save.isError && <p role="alert" className="reading-error">{save.error.message}</p>}
       {message && <p role="status" className="reading-status">{message}</p>}
+      <NcbiKey />
     </section>
   );
 }
@@ -62,9 +65,9 @@ function PubMedContact() {
 function ClaudeConnection({ settings }: { settings: AiSettings }) {
   const account = useAccount();
   const queryClient = useQueryClient();
-  const { source, keyHint, models, defaultModel, pricesCheckedOn } = settings.connection;
+  const { source, keyHint, models, defaultModel, pricesCheckedOn, localModel, claudeModel } = settings.connection;
   const [apiKey, setApiKey] = useState("");
-  const [model, setModel] = useState((source === "saved" && settings.model) || defaultModel);
+  const [model, setModel] = useState(claudeModel ?? defaultModel);
   const [message, setMessage] = useState("");
   const update = (saved: AiSettings) => queryClient.setQueryData(aiSettingsKey, saved);
   const key = apiKey.trim() || undefined;
@@ -75,7 +78,7 @@ function ClaudeConnection({ settings }: { settings: AiSettings }) {
   const save = useMutation({
     mutationFn: () => libraryRequest(api, aiSettingsSchema, libraryJson("PUT", { apiKey: key, model })),
     onMutate: () => { setMessage(""); test.reset(); },
-    onSuccess: (saved) => { update(saved); setApiKey(""); setMessage("Saved. Claude is ready to use."); },
+    onSuccess: (saved) => { update(saved); setApiKey(""); setMessage(saved.connection.localModel ? "Saved. Reader uses the local model until you stop using it." : "Saved. Claude is ready to use."); },
   });
   const remove = useMutation({
     mutationFn: () => libraryRequest(api, aiSettingsSchema, { method: "DELETE" }),
@@ -90,8 +93,10 @@ function ClaudeConnection({ settings }: { settings: AiSettings }) {
     <section className="ai-settings-card" aria-labelledby="claude-title">
       <div className="settings-title">
         <h2 id="claude-title">Claude</h2>
-        <span className="status-label" data-status={settings.provider ? "done" : "queued"}>{settings.provider ? "Connected" : "Not connected"}</span>
+        <span className="status-label" data-status={localModel ? "queued" : settings.provider ? "done" : "queued"}>
+          {localModel ? "Not in use" : settings.provider ? "Connected" : "Not connected"}</span>
       </div>
+      {localModel && <p className="help-text">Reader uses the local model {localModel.model} instead. Choose Stop using it under Local AI model to go back to Claude.</p>}
       {source === "environment" ? (
         <p className="help-text">The <code>.env</code> file sets the provider to {settings.provider}{settings.model && `, model ${settings.model}`}.
           Remove <code>LLM_PROVIDER</code> there and restart Reader to use a key saved here.</p>
@@ -192,6 +197,7 @@ function KeyboardGuide() {
 }
 
 export default function Settings() {
+  const account = useAccount();
   const settings = useQuery({
     queryKey: aiSettingsKey,
     queryFn: ({ signal }) => libraryRequest("/api/ai/settings", aiSettingsSchema, { signal }),
@@ -211,7 +217,9 @@ export default function Settings() {
         )}
         
         {settings.data && <ClaudeConnection settings={settings.data} />}
+        {settings.data && !account && <LocalModelSettings settings={settings.data} />}
         <PubMedContact />
+        <CrossrefContact />
         <Appearance />
         <StorageSettings />
         <RecentlyDeleted />
