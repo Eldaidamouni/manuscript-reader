@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pandocCommand } from "../../src/server/adapters/pandoc";
 import { convertWordToPdf, usePagePrinter } from "../../src/server/adapters/word";
+import { contextMenuItems } from "../../electron/context-menu";
 
 let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "reader-app-")); });
@@ -104,5 +105,29 @@ describe("outside service addresses", () => {
     for (const refused of ["http://eutils.ncbi.nlm.nih.gov/", "http://127.0.0.2.example.org/", "ftp://127.0.0.1/", "https://user:secret@example.org/", "https://example.org/?q=1"]) {
       expect(() => serviceBaseUrl(refused), refused).toThrow();
     }
+  });
+});
+
+describe("the app's right-click menu", () => {
+  const flags = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
+  const page = { isEditable: false, selectionText: "", misspelledWord: "", dictionarySuggestions: [], editFlags: flags };
+  const shown = (items: ReturnType<typeof contextMenuItems>) => items.map((item) => item.type === "separator" ? "—" : item.label ?? item.role);
+
+  it("offers nothing on a page with no selected text", () => {
+    expect(contextMenuItems(page, () => undefined)).toEqual([]);
+  });
+
+  it("offers Copy for text selected in a page or a PDF", () => {
+    expect(shown(contextMenuItems({ ...page, selectionText: "prognosis" }, () => undefined))).toEqual(["copy"]);
+  });
+
+  it("offers editing in a text field, with spelling suggestions first", () => {
+    const replaced: string[] = [];
+    const items = contextMenuItems({ ...page, isEditable: true, misspelledWord: "prognsis", dictionarySuggestions: ["prognosis"], editFlags: { ...flags, canCut: false } },
+      (word) => replaced.push(word));
+    expect(shown(items)).toEqual(["prognosis", "—", "cut", "copy", "paste", "—", "selectAll"]);
+    expect(items.find((item) => item.role === "cut")?.enabled).toBe(false);
+    (items[0].click as () => void)();
+    expect(replaced).toEqual(["prognosis"]);
   });
 });

@@ -6,6 +6,8 @@ export * from "pdfjs-dist/web/pdf_viewer.mjs";
 
 type TextChunk = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
 const measuredApart = new WeakSet<object>();
+/** PDF.js names this mode TextLayerMode.ENABLE but does not export the names. */
+const textLayerAllowsCopying = 1;
 
 /**
  * PDF.js fits its invisible text to the print by measuring it on a canvas, and keeps one canvas for each language.
@@ -34,10 +36,11 @@ function measurePagesApart(page: PDFPageProxy) {
 /**
  * The highlighter creates its viewer without this option, so pages were drawn without graphics acceleration.
  * Safari then stuttered at every new page. PDF.js turns it on in its own viewer. vite.config.ts puts this class in its place.
+ * It also asks for text layer mode 2, which PDF.js 4 reads as "the PDF forbids copying": ⌘C then copied nothing. Mode 1 allows it.
  */
 export class PDFViewer extends Viewer {
   constructor(options: PDFViewerOptions) {
-    super({ ...options, enableHWA: true });
+    super({ ...options, enableHWA: true, textLayerMode: textLayerAllowsCopying });
   }
 
   override setDocument(document: PDFDocumentProxy) {

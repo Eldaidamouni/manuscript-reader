@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type MenuIte
 import electronUpdater from 'electron-updater'
 
 import { LibraryInUseError } from '../src/server/library-lock'
+import { contextMenuItems } from './context-menu'
 import { startReader } from '../src/server/start'
 
 const repository = 'https://github.com/Eldaidamouni/manuscript-reader'
@@ -85,6 +86,10 @@ function createWindow(url: string) {
     if (new URL(target).origin === origin) return
     event.preventDefault()
     openOutside(target)
+  })
+  window.webContents.on('context-menu', (_event, params) => {
+    const items = contextMenuItems(params, (word) => window.webContents.replaceMisspelling(word))
+    if (items.length) Menu.buildFromTemplate(items).popup({ window })
   })
   window.once('ready-to-show', () => window.show())
   window.on('closed', () => { if (mainWindow === window) mainWindow = null })
@@ -261,7 +266,9 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   void stopReader().finally(() => {
     quitting = true
-    app.quit()
+    // Reader can stop before macOS has finished the quit it just refused, and macOS then drops a second one.
+    // The window closes but the app keeps running, so quit again on the next turn.
+    setTimeout(() => app.quit(), 0)
   })
 })
 

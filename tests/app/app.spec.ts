@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication } from "@playwright/test";
 import { pandocCommand } from "../../src/server/adapters/pandoc";
 import { noteSchema, paperSchema } from "../../src/shared/library";
 import { selectFixtureTitle } from "../e2e/paper-fixtures";
-import { launchApp } from "./launch";
+import { executable, launchApp } from "./launch";
 
 const port = "4329";
 const origin = `http://127.0.0.1:${port}`;
@@ -113,4 +113,26 @@ test("quitting the app frees the library for another Reader", async () => {
   server.kill();
   await exited;
   expect(output).toMatch(/Reader is available at/);
+});
+
+test("the app quits when the system asks it to", async () => {
+  // Started without Playwright: the system's request to quit then arrives with no script running, as ⌘Q's does.
+  const started = spawn(executable, [], {
+    env: {
+      HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? tmpdir(), PATH: "/usr/bin:/bin",
+      READER_DATA_DIR: join(root, "library"), READER_APP_PORT: port, READER_APP_PROFILE: join(root, "profile"),
+      READER_APP_NO_UPDATES: "1", READER_APP_NO_MOVE: "1",
+    },
+    stdio: "ignore",
+  });
+  const exited = once(started, "exit");
+  try {
+    await expect.poll(async () => (await fetch(origin + "/api/health").catch(() => undefined))?.ok ?? false, { timeout: 60_000 }).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    started.kill("SIGTERM");
+    const result = await Promise.race([exited.then(() => "quit"), new Promise((resolve) => setTimeout(() => resolve("still running"), 15_000))]);
+    expect(result).toBe("quit");
+  } finally {
+    if (started.exitCode === null && started.signalCode === null) started.kill("SIGKILL");
+  }
 });
