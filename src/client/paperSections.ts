@@ -93,7 +93,15 @@ async function printedSections(document: PDFDocumentProxy): Promise<Section[]> {
   return pages.flatMap(({ lines, place }) => headingsIn(lines, bodyHeight).map(({ title, level, x, y }) => ({ title, level, place: place({ x, y }) })));
 }
 
+/** Some papers list the same section twice in a row, leading to the same page. */
+function withoutRepeats(sections: Section[]) {
+  return sections.filter((section, index) => {
+    const before = sections[index - 1];
+    return !before || letters(before.title) !== letters(section.title) || before.place.pageNumber !== section.place.pageNumber;
+  });
+}
+
 export async function findSections(document: PDFDocumentProxy) {
-  const listed = await outlineSections(document);
-  return listed.length >= 3 ? listed : printedSections(document);
+  const listed = withoutRepeats(await outlineSections(document));
+  return listed.length >= 3 ? listed : withoutRepeats(await printedSections(document));
 }
