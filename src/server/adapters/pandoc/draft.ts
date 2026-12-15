@@ -8,10 +8,11 @@ import { pandocCommand } from "./index";
 
 const execute = promisify(execFile);
 const manuscriptReader = "markdown-yaml_metadata_block-raw_html-raw_tex-raw_attribute";
-const styles: Record<Project["cslStyle"], string> = {
-  ama: fileURLToPath(new URL("./styles/ama.csl", import.meta.url)),
-  vancouver: fileURLToPath(new URL("./styles/vancouver.csl", import.meta.url)),
-};
+/** The citation style file. Pandoc reads it itself, so the Mac app keeps the styles outside its archive. */
+function stylePath(style: Project["cslStyle"]) {
+  const directory = process.env.READER_STYLES_DIR?.trim();
+  return directory ? join(directory, `${style}.csl`) : fileURLToPath(new URL(`./styles/${style}.csl`, import.meta.url));
+}
 
 export class PandocUnavailableError extends Error {
   constructor() {
@@ -107,7 +108,7 @@ export function createProjectPandoc(command = pandocCommand()): ProjectPandoc {
           "--to=docx",
           "--citeproc",
           "--bibliography=references.bib",
-          `--csl=${styles[style]}`,
+          `--csl=${stylePath(style)}`,
           "--metadata=reference-section-title:References",
           "--output=.draft.docx.tmp",
           ".draft.pandoc.json",

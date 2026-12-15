@@ -1,17 +1,32 @@
-# Reader
+# Manuscript Reader
 
-Reader is a local manuscript workspace for reading and annotating papers and organizing Markdown notes.
+Read, highlight, and annotate research papers, ask Claude about them, search PubMed, and turn your notes into a cited manuscript draft. Your papers and notes stay on your Mac.
 
-## Run locally
+![Home: the paper you were reading, recent notes, and projects](screenshots/home.png)
 
-Use Node 24 and run these commands from the repository root.
+## Download for Mac
 
-```sh
-npm ci
-npm run dev
-```
+**[Download Manuscript Reader](https://github.com/Eldaidamouni/manuscript-reader/releases/latest/download/Manuscript-Reader-mac-arm64.zip)** for Macs with Apple silicon (M1 or newer) and macOS 13 or later. The download is about 165 MB.
 
-Open [Reader](http://127.0.0.1:4173) and choose **Add paper**, or drop a PDF or Word (.docx) file anywhere in the window. Select text to highlight it, attach a Markdown note, ask AI, or search PubMed. You can add several files together. Reader looks up missing authors, journal, and year by sending only the DOI to Crossref. Press Command-K to search papers and screens. Reader stores PDFs and SQLite data under `~/ReaderData`. Set `READER_DATA_DIR` to use a separate folder.
+1. Open the download. Safari unzips it into **Manuscript Reader**.
+2. Double-click **Manuscript Reader**. macOS asks once whether to open an app from the internet. Choose **Open**. The app is signed and checked by Apple.
+3. Choose **Move to Applications** when Reader offers it, so that it can update itself.
+4. Choose **Add paper**, or drop a PDF or Word file on the window.
+
+**Optional settings**
+
+- **Ask Claude about your papers:** paste your own Anthropic API key in **Settings**. Anthropic bills you for what you use, and **Usage** shows the cost. Reader sends a paper's text only when you ask about that paper, and only if you allowed it for that paper.
+- **Search PubMed and find free PDFs:** enter your email in **Settings**. PubMed and Unpaywall ask for one.
+- **Import from Zotero:** in Zotero's settings, under Advanced, allow other applications on this computer to communicate with Zotero.
+- **Keep a weekly copy elsewhere:** in **Settings**, under Storage, choose an archive folder, such as one in iCloud Drive.
+
+**Your data.** Reader keeps your papers, notes, and settings in the ReaderData folder in your home folder. Nothing is sent to the author of Reader. When the app opens, it checks this page for a new version; turn that off in the app's menu. Reader is meant for published literature. Do not import files that contain patient data, and check AI answers against the paper.
+
+![Reading a paper with a highlight and its note](screenshots/reading.png)
+
+## What Reader does
+
+Choose **Add paper**, or drop a PDF or Word (.docx) file anywhere in the window. Select text to highlight it, attach a Markdown note, ask AI, or search PubMed. You can add several files together. Reader looks up missing authors, journal, and year by sending only the DOI to Crossref. Press Command-K to search papers and screens. Reader stores PDFs and its SQLite database in `~/ReaderData`.
 
 Point at a citation or a table number to preview it, click to go there, and use **Back** to return. The toolbar also lists the paper's figures and tables and opens a second view of the same paper. Mark text as a highlight, underline, or strikethrough. Turn on highlighter mode in the toolbar to mark each selection at once. **Copy with citation** copies a passage with its study and page. Bookmark pages, zoom, or read in full screen from the same toolbar. Click a highlight to change its color or style, add a note, ask AI, or remove it. **Undo** and **Redo** above the paper, or Command-Z and Shift-Command-Z, step through highlight changes made since the tab was opened.
 
@@ -23,7 +38,7 @@ A project has four tabs: **Papers**, **Evidence table**, **Write**, and **Ask AI
 
 Delete a paper from **Paper details** or a project from **Edit project**. Both stay under **Recently deleted** in Settings until you restore them or delete them permanently. Unsaved notes, drafts, summary edits, and questions are kept in the browser, and each paper reopens where you stopped reading.
 
-Word files are converted to PDF on this computer with Pandoc and an installed Chrome, Edge, Chromium, or Brave. Set `READER_CHROME_PATH` for another location. Pages may break differently than in Word, tracked changes appear as accepted, and comments are omitted. Reader does not keep the Word file.
+Word files are converted to PDF on this computer. The Mac app does this by itself. Run from source, Reader needs Pandoc and an installed Chrome, Edge, Chromium, or Brave (`READER_CHROME_PATH` for another location). Pages may break differently than in Word, tracked changes appear as accepted, and comments are omitted. Reader does not keep the Word file.
 
 ## Ask AI
 
@@ -39,7 +54,7 @@ The per-paper AI policy controls which provider may receive its text. New import
 
 ## PubMed lookup
 
-Set `NCBI_EMAIL` in `.env` to use live PubMed lookup. `NCBI_API_KEY` is optional. Set `UNPAYWALL_EMAIL` to try attaching published open-access PDFs when you add an article to the queue. If the PDF is unavailable, the reference still appears in the library.
+Enter your email in **Settings** to search PubMed and to attach published open-access PDFs through Unpaywall. Run from source, `NCBI_EMAIL` and `UNPAYWALL_EMAIL` in `.env` do the same, and `NCBI_API_KEY` is optional. If the PDF is unavailable, the reference still appears in the library.
 
 In a project, **Find articles** writes a PubMed search, shows how many articles match, and ranks up to 300 by abstract. Choose which to add. Reader then looks for free PDFs in PubMed Central's public store and through Unpaywall, and lists the papers that still need one.
 
@@ -49,7 +64,7 @@ Open **Find papers** or choose **Look up in PubMed** from selected paper text. R
 
 Use **Add paper** to resolve a DOI or PMID, enter metadata manually, or import from Zotero. Use **Export** in the Library for BibTeX, RIS, or CSL-JSON. Reader keeps citekeys stable once assigned.
 
-To import a collection, set `ZOTERO_LOCAL_API=on` and enable Zotero's local API. Reader reads Zotero metadata and stored PDF attachments through its desktop API. Set `ZOTERO_STORAGE_DIR` if the storage directory differs from the default.
+To import a collection, allow other applications to communicate with Zotero in Zotero's settings. Run from source, also set `ZOTERO_LOCAL_API=on`. Reader reads Zotero metadata and stored PDF attachments through its desktop API. Set `ZOTERO_STORAGE_DIR` if the storage directory differs from the default.
 
 ## Manuscript projects
 
@@ -61,13 +76,24 @@ Export a project as Markdown, BibTeX, and Word with AMA or Vancouver citations. 
 
 Open **Settings** to create a SQLite snapshot or download a portable library archive. Reader creates daily snapshots while it runs and keeps the latest 14 snapshots. The archive includes the library database and its PDFs, including the data behind notes and drafts.
 
-Keep the data folder out of iCloud Drive, OneDrive, and similar services, because syncing a database while it is in use can damage it. Set `READER_ARCHIVE_DIR` to a synced folder instead. Reader saves a complete archive there every week and keeps the newest 4. Archives contain your papers but never the API key.
+Keep the data folder out of iCloud Drive, OneDrive, and similar services, because syncing a database while it is in use can damage it. Choose a synced folder as the archive folder in **Settings** instead, or set `READER_ARCHIVE_DIR`. Reader saves a complete archive there every week and keeps the newest 4. Archives contain your papers but never the API key.
 
-Restore into a separate empty library by starting Reader with a new `READER_DATA_DIR` and choosing the archive in Settings. Stored PDF bytes and records are checked and restored together. The archive supports up to 512 MiB compressed and 2 GiB uncompressed.
+Restore into an empty library, such as the one a new Mac starts with, by choosing the archive in Settings. Run from source, start Reader with a new `READER_DATA_DIR`. Stored PDF bytes and records are checked and restored together. The archive supports up to 512 MiB compressed and 2 GiB uncompressed.
+
+## Run from source
+
+Use Node 24 and run these commands from the repository root. Set `READER_DATA_DIR` to use another library folder.
+
+```sh
+npm ci
+npm run dev
+```
+
+Then open http://127.0.0.1:4173. Settings that the Mac app offers on its Settings screen can also be set in `.env`; see `.env.example`.
 
 ## Verify
 
-The verification suite uses a runnable Pandoc to parse the BibTeX fixture, and Pandoc with Chrome to convert a Word fixture. Install Pandoc for your machine or set `PANDOC_PATH` to its executable. You can also place the executable at `.tools/pandoc`. [Pandoc installation](https://pandoc.org/installing.html)
+The verification suite uses a runnable Pandoc to parse the BibTeX fixture, and Pandoc with Chrome to convert a Word fixture. Install Pandoc for your machine or set `PANDOC_PATH` to its executable. This workspace can also use `.tools/pandoc`. [Pandoc installation](https://pandoc.org/installing.html)
 
 ```sh
 npx playwright install chromium webkit
@@ -76,13 +102,21 @@ npm run check
 
 Browser tests run in Chrome's engine, and in Safari's when WebKit is installed. Set `READER_WEBKIT_PATH` to use an existing WebKit build. The check uses a temporary data directory and a local copy of the fixture. Use `npm run db:migrate` to apply migrations on their own. For the production build, run `npm run build` followed by `npm start`.
 
+## Build the Mac app
+
+`npm run app:build` builds Manuscript Reader for Apple silicon and Intel Macs in `~/Library/Caches/manuscript-reader-build/release` (`READER_BUILD_DIR`), outside iCloud Drive. It bundles Pandoc, prints Word documents with its own browser, and opens the library in `~/ReaderData`. `npm run test:app` drives the built app with temporary libraries and local stand-ins for Claude, PubMed, and Zotero. Test a signed build: on a Mac with a Developer ID certificate, an unsigned one does not start under the test driver. `READER_SIGN=1 READER_NOTARIZE=0 READER_APP_ARCH=arm64 npm run app:build` signs without notarizing. Set `READER_APP_ARCH=x64` to test the Intel build, which needs Rosetta. `node scripts/screenshots.mjs` retakes the pictures on this page, and `node scripts/test-update.mjs` checks that a signed build updates itself.
+
+To sign and notarize, create a Developer ID Application certificate in Xcode and save a notarization profile with `xcrun notarytool store-credentials`. Then run `READER_SIGN=1 READER_NOTARY_PROFILE=<profile name> npm run app:build`.
+
+Only one Reader can open a library at a time. A second one, from `npm start` or the app, says that the library is in use.
+
 ## A Reader for several people
 
 `npm run gateway` starts a sign-in page that gives each invited person a separate Reader and library. It listens on this computer only and keeps its data in `~/ReaderPeople` (`READER_PEOPLE_DIR`). It is not ready for the internet.
 
 ## Status
 
-This is a personal project that has been used and tested on a Mac only. It is meant for published literature. Do not import files that contain patient data. Check AI answers, summaries, and drafts against the papers before you rely on them.
+Reader is a personal project, used and tested on Macs. Check AI answers, summaries, and drafts against the papers before you rely on them.
 
 ## License
 
@@ -90,3 +124,4 @@ Reader is released under the [MIT License](LICENSE). Some bundled files have the
 
 - The AMA and Vancouver citation styles in `src/server/adapters/pandoc/styles/` come from the Citation Style Language project and are licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Their authors are named in the files.
 - The sample paper `tests/fixtures/cardiology.pdf` is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its authors and source are in [the fixture notes](tests/fixtures/README.md).
+- The Mac app includes [Pandoc](https://pandoc.org), which is released under the GNU General Public License, version 2 or later, and [Electron](https://www.electronjs.org), released under the MIT License.

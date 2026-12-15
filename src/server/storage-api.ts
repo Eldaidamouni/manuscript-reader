@@ -2,9 +2,9 @@ import type Database from 'better-sqlite3'
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { execFile } from 'node:child_process'
-import { createReadStream } from 'node:fs'
-import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { createReadStream, readFileSync } from 'node:fs'
+import { access, chmod, constants, copyFile, lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { promisify } from 'node:util'
 import { ulid } from 'ulid'
@@ -37,10 +37,24 @@ async function checkPandoc(): Promise<ReaderStorage['pandoc']> {
   }
 }
 
+/** A folder for the weekly archive that Settings cannot use. */
+export class ArchiveFolderError extends Error {}
+
 export function createStorageService(
-  sqlite: Database.Database, directory: string, archiveDirectory = process.env.READER_ARCHIVE_DIR?.trim() || null,
+  sqlite: Database.Database, directory: string, archiveFromEnvironment = process.env.READER_ARCHIVE_DIR?.trim() || null,
 ) {
   const dataDirectory = resolve(directory)
+  // A folder chosen in Settings is kept in the library folder. One set in .env takes priority.
+  const archiveSettingFile = join(dataDirectory, 'archive-folder.json')
+  function archiveFolder(): { directory: string; source: 'environment' | 'saved' } | null {
+    if (archiveFromEnvironment) return { directory: archiveFromEnvironment, source: 'environment' }
+    try {
+      const saved = (JSON.parse(readFileSync(archiveSettingFile, 'utf8')) as { directory?: unknown }).directory
+      return typeof saved === 'string' && isAbsolute(saved) ? { directory: saved, source: 'saved' } : null
+    } catch {
+      return null
+    }
+  }
   let archiveWarning: string | null = null
   let pendingArchive: Promise<void> | undefined
   const backupDirectory = join(dataDirectory, 'backups')
@@ -96,6 +110,7 @@ export function createStorageService(
   }
 
   async function archives() {
+    const archiveDirectory = archiveFolder()?.directory
     if (!archiveDirectory) return []
     const names = await readdir(archiveDirectory).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return []
@@ -111,6 +126,7 @@ export function createStorageService(
 
   /** Save a complete archive, including PDFs, to the second folder. The API key is never part of an archive. */
   function saveArchive(onlyWhenDue = false) {
+    const archiveDirectory = archiveFolder()?.directory
     if (!archiveDirectory) return Promise.resolve()
     pendingArchive ??= (async () => {
       try {
@@ -156,7 +172,37 @@ export function createStorageService(
     await Promise.all([pendingBackup, pendingArchive])
   }
 
+  /** Choose the folder for the weekly archive, or turn the archive off with null. */
+  async function chooseArchiveFolder(chosen: string | null) {
+    if (archiveFromEnvironment) throw new ReaderError(409, 'The archive folder is set in the .env file. Change it there.')
+    if (chosen === null) {
+      await rm(archiveSettingFile, { force: true })
+      archiveWarning = null
+      return
+    }
+    const folder = resolve(chosen)
+    const inside = relative(dataDirectory, folder)
+    if (!isAbsolute(chosen) || !inside || (!inside.startsWith('..') && !isAbsolute(inside))) {
+      throw new ArchiveFolderError('Choose a folder outside the library folder, written as a full path.')
+    }
+    try {
+      await mkdir(folder, { recursive: true, mode: 0o700 })
+      await access(folder, constants.W_OK)
+    } catch {
+      throw new ArchiveFolderError('Reader cannot save to that folder. Choose another one.')
+    }
+    const temporary = `${archiveSettingFile}.${ulid()}`
+    try {
+      await writeFile(temporary, JSON.stringify({ directory: folder }), { flag: 'wx', mode: 0o600 })
+      await rename(temporary, archiveSettingFile)
+    } finally {
+      await rm(temporary, { force: true })
+    }
+    archiveWarning = null
+  }
+
   async function status(): Promise<ReaderStorage> {
+    const folder = archiveFolder()
     const warning: string[] = backupWarning ? [backupWarning] : []
     const entries = await backups().catch(() => {
       warning.push('Reader could not read the backup directory.')
@@ -169,7 +215,7 @@ export function createStorageService(
     })
     return {
       dataDirectory,
-      archives: archiveDirectory ? { directory: archiveDirectory, entries: saved } : null,
+      archives: folder ? { ...folder, entries: saved } : null,
       backups: entries,
       restoreAvailable: restoreAvailable(sqlite, dataDirectory),
       pandoc: await (pandocStatus ??= checkPandoc()),
@@ -183,6 +229,7 @@ export function createStorageService(
     status,
     backup,
     saveArchive,
+    chooseArchiveFolder,
     archive: (signal?: AbortSignal) => createLibraryArchive(sqlite, dataDirectory, signal),
     restore: (file: File) => restoreLibraryArchive(sqlite, dataDirectory, file),
   }
@@ -201,6 +248,24 @@ export function registerStorageRoutes(app: Hono, storage: ReaderStorageService) 
 
   app.post('/api/storage/archive', async (context) => {
     await storage.saveArchive()
+    return context.json(await storage.status())
+  })
+
+  app.put('/api/storage/archive-folder', bodyLimit({ maxSize: 5000 }), async (context) => {
+    // A Reader behind the shared sign-in belongs to one person. Folders on the server are the host's to choose.
+    if (process.env.READER_GATEWAY_SECRET) return context.json({ error: 'The archive folder is chosen by whoever runs this Reader.' }, 403)
+    const body = await context.req.json().catch(() => null) as { directory?: unknown } | null
+    const directory = body?.directory
+    if (directory !== null && (typeof directory !== 'string' || !directory.trim() || directory.length > 1024)) {
+      return context.json({ error: 'Choose a folder for the archive.' }, 400)
+    }
+    try {
+      await storage.chooseArchiveFolder(directory === null ? null : directory.trim())
+    } catch (error) {
+      if (error instanceof ArchiveFolderError) return context.json({ error: error.message }, 400)
+      throw error
+    }
+    await storage.saveArchive(true)
     return context.json(await storage.status())
   })
 

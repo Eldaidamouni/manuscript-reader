@@ -116,3 +116,39 @@ test("storage export and restore preserve a tagged library and its project in a 
     await Promise.all([rm(sourceDir, { recursive: true, force: true }), rm(restoreDir, { recursive: true, force: true })]);
   }
 });
+
+test("the weekly archive folder is chosen, saved to, and turned off in Settings", async ({ page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "reader-archive-e2e-"));
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(join(dir, "library"));
+    await importPaperFixture(page.request, reader.url);
+    await page.goto(reader.url + "/settings");
+    const storage = page.getByRole("region", { name: "Storage" });
+    await expect(storage.getByText("Weekly full archive")).toBeVisible();
+    await expect(storage.getByText("Off", { exact: true })).toBeVisible();
+
+    await storage.getByRole("button", { name: "Choose archive folder" }).click();
+    const field = storage.getByLabel("Archive folder");
+    await field.fill("relative/folder");
+    await storage.getByRole("button", { name: "Save folder" }).click();
+    await expect(storage.getByRole("alert")).toContainText("full path");
+
+    const folder = join(dir, "Synced", "Reader Archives");
+    await field.fill(folder);
+    await storage.getByRole("button", { name: "Save folder" }).click();
+    await expect(storage.getByText("Archive folder saved.")).toBeVisible();
+    await expect(storage.locator("code", { hasText: folder })).toBeVisible();
+    // Choosing a folder saves the first archive at once.
+    await expect(storage.getByText(/Last saved/)).toBeVisible();
+    const status = readerStorageSchema.parse(await (await page.request.get(reader.url + "/api/storage")).json());
+    expect(status.archives).toMatchObject({ directory: folder, source: "saved", entries: [expect.anything()] });
+
+    await storage.getByRole("button", { name: "Turn off weekly archive" }).click();
+    await expect(storage.getByText("Weekly archive turned off.")).toBeVisible();
+    await expect(storage.getByText("Off", { exact: true })).toBeVisible();
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

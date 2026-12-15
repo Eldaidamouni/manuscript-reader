@@ -1,8 +1,7 @@
 {
   "name": "reader",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "license": "MIT",
   "type": "module",
   "engines": {
     "node": "^24.0.0"
@@ -17,11 +16,14 @@
     "lint": "eslint .",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test:unit && npm run test:e2e"
+    "check": "npm run typecheck && npm run lint && npm run test:unit && npm run test:e2e",
+    "app:build": "node scripts/build-app.mjs",
+    "test:app": "playwright test --config playwright.app.config.ts"
   },
   "allowScripts": {
     "better-sqlite3": true,
-    "esbuild": true
+    "esbuild": true,
+    "electron": true
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
@@ -31,7 +33,7 @@
     "@fontsource-variable/inter": "5.3.1",
     "@hono/node-server": "2.1.8",
     "@tanstack/react-query": "5.108.0",
-    "better-sqlite3": "12.11.1",
+    "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.2",
     "hono": "4.13.18",
     "lucide-react": "1.90.0",
@@ -50,11 +52,16 @@
     "@types/react": "18.3.28",
     "@types/react-dom": "18.3.7",
     "drizzle-kit": "0.31.10",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
+    "esbuild": "0.28.2",
     "eslint": "10.16.0",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "typescript-eslint": "8.72.1",
     "vite": "8.3.8",
     "vitest": "5.1.1"
-  }
+  },
+  "license": "MIT"
 }

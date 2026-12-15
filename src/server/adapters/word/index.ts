@@ -17,6 +17,13 @@ const browsers = [
   "/usr/bin/chromium",
 ];
 
+/** Prints a local HTML page to PDF. The Mac app gives its own browser, so it needs no installed Chrome. */
+export type PagePrinter = (page: string) => Promise<Buffer>;
+let pagePrinter: PagePrinter | null = null;
+export function usePagePrinter(printer: PagePrinter | null) {
+  pagePrinter = printer;
+}
+
 export class WordConversionError extends Error {
   constructor(message: string, readonly unavailable = false) {
     super(message);
@@ -69,10 +76,11 @@ function documentTitle(body: string, filename: string) {
   return filename.split(/[\\/]/).at(-1)?.replace(/\.docx$/i, "").trim() || "Untitled document";
 }
 
-/** Convert a .docx file to PDF on this computer. Pandoc reads it and an installed browser prints it. */
+/** Convert a .docx file to PDF on this computer. Pandoc reads it and a browser prints it. */
 export async function convertWordToPdf(bytes: Buffer, filename: string) {
+  const printer = pagePrinter;
   const browser = process.env.READER_CHROME_PATH?.trim() || browsers.find((path) => existsSync(path));
-  if (!browser) throw new WordConversionError("Install Google Chrome to import Word documents, or save the document as a PDF.", true);
+  if (!printer && !browser) throw new WordConversionError("Install Google Chrome to import Word documents, or save the document as a PDF.", true);
   const directory = await mkdtemp(join(tmpdir(), "reader-word-"));
   try {
     const source = join(directory, "document.docx");
@@ -97,7 +105,8 @@ export async function convertWordToPdf(bytes: Buffer, filename: string) {
       + `<title>${title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</title><style>${style}</style></head><body>${body}</body></html>`,
     { mode: 0o600 });
     try {
-      await execute(browser, [
+      if (printer) return { pdf: await printer(page), title };
+      await execute(browser!, [
         "--headless", "--no-first-run", "--disable-gpu", "--disable-background-networking", "--use-mock-keychain",
         `--user-data-dir=${join(directory, "profile")}`, "--host-resolver-rules=MAP * ~NOTFOUND",
         "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, pathToFileURL(page).href,

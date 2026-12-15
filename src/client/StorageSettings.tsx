@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { readerStorageSchema } from "../shared/storage";
+import { readerStorageSchema, type ReaderStorage } from "../shared/storage";
 import { useAccount } from "./account";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 
@@ -34,6 +34,68 @@ function RestoreDialog({ file, pending, error, directory, onCancel, onRestore }:
         </button>
       </div>
     </dialog>
+  );
+}
+
+/** The Mac app offers its own folder picker. In a browser, the folder is typed. */
+type ReaderApp = { chooseFolder?: () => Promise<string | null> };
+const readerApp = () => (window as unknown as { readerApp?: ReaderApp }).readerApp;
+
+function ArchiveFolder({ archives, busy, onChange }: {
+  archives: ReaderStorage["archives"];
+  busy: boolean;
+  onChange: (saved: ReaderStorage, message: string) => void;
+}) {
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState("");
+  const choose = useMutation({
+    mutationFn: (directory: string | null) =>
+      libraryRequest(`${api}/archive-folder`, readerStorageSchema, libraryJson("PUT", { directory })),
+    onSuccess: (saved, directory) => {
+      setTyping(false);
+      onChange(saved, directory ? "Archive folder saved." : "Weekly archive turned off.");
+    },
+  });
+  const pending = busy || choose.isPending;
+  async function pick() {
+    choose.reset();
+    const picker = readerApp()?.chooseFolder;
+    if (!picker) { setTyped(archives?.directory ?? ""); setTyping(true); return; }
+    const folder = await picker();
+    if (folder) choose.mutate(folder);
+  }
+  return (
+    <div className="archive-folder">
+      {archives?.source === "environment"
+        ? <p className="ai-source">The archive folder is set in the .env file.</p>
+        : (
+          <div className="storage-actions">
+            <button type="button" className="secondary-action" disabled={pending} onClick={() => void pick()}>
+              {archives ? "Change archive folder" : "Choose archive folder"}
+            </button>
+            {archives && (
+              <button type="button" className="text-action danger" disabled={pending} onClick={() => choose.mutate(null)}>
+                Turn off weekly archive
+              </button>
+            )}
+          </div>
+        )}
+      {typing && (
+        <form className="connection-form" onSubmit={(event) => { event.preventDefault(); if (typed.trim()) choose.mutate(typed.trim()); }}>
+          <label className="form-field">
+            Archive folder
+            <input value={typed} disabled={pending} placeholder="/Users/you/Library/Mobile Documents/com~apple~CloudDocs/Reader Archives"
+              onChange={(event) => { setTyped(event.target.value); choose.reset(); }} />
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="primary-action" disabled={pending || !typed.trim()}>{choose.isPending ? "Saving…" : "Save folder"}</button>
+            <button type="button" className="text-action" disabled={pending} onClick={() => setTyping(false)}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {!archives && <p className="help-text">Reader can save a complete copy of your library to a second folder every week and keep the newest 4. A folder that iCloud Drive or Dropbox syncs keeps a copy off this Mac.</p>}
+      {choose.isError && <p role="alert" className="reading-error">{choose.error.message}</p>}
+    </div>
   );
 }
 
@@ -92,15 +154,21 @@ export default function StorageSettings() {
         <>
           <dl className="ai-settings-values">
             {!account && <div><dt>Data folder</dt><dd><code>{current.dataDirectory}</code></dd></div>}
-            {current.archives && (
+            {current.archives ? (
               <div><dt>Weekly full archive</dt><dd>
                 {current.archives.entries[0]
                   ? `Last saved ${new Date(current.archives.entries[0].createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
                   : "Not saved yet"}<br /><code>{current.archives.directory}</code>
               </dd></div>
-            )}
+            ) : !account && <div><dt>Weekly full archive</dt><dd>Off</dd></div>}
             <div><dt>Pandoc</dt><dd>{current.pandoc.available ? current.pandoc.version ?? "Available" : "Unavailable"}</dd></div>
           </dl>
+          {!account && (
+            <ArchiveFolder archives={current.archives} busy={busy} onChange={(saved, text) => {
+              queryClient.setQueryData(storageKey, saved);
+              setMessage(text);
+            }} />
+          )}
           {current.warning && <p role="alert" className="reading-error">{current.warning}</p>}
           <div className="storage-actions">
             <button type="button" className="secondary-action" disabled={busy}

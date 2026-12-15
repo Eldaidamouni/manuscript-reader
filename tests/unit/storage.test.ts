@@ -187,7 +187,7 @@ describe('M6 storage', () => {
     const storage = createStorageService(library.db.$client, library.dataDirectory, folder)
     const app = createApp(library.db, library.dataDirectory, { storage })
     await storage.saveArchive(true)
-    expect((await storage.status()).archives).toEqual({ directory: folder, entries: [] })
+    expect((await storage.status()).archives).toEqual({ directory: folder, entries: [], source: 'environment' })
 
     const bytes = await readFile(new URL('../fixtures/cardiology.pdf', import.meta.url))
     const paper = paperSchema.parse(await (await upload(app, '/api/papers/import', bytes, 'cardiology.pdf')).json())
@@ -224,6 +224,56 @@ describe('M6 storage', () => {
     const restored = createApp(target.db, target.dataDirectory)
     expect((await upload(restored, '/api/storage/restore', await readFile(path), entry.name)).status).toBe(200)
     expect(await (await jsonRequest(restored, 'GET', '/api/papers')).json()).toEqual([paper])
+  }))
+
+  it('keeps the archive folder chosen in Settings, checks it, and leaves one from .env alone', () => withLibraries(async (create, root) => {
+    const library = create('library')
+    const storage = createStorageService(library.db.$client, library.dataDirectory, null)
+    const app = createApp(library.db, library.dataDirectory, { storage })
+    const choose = (directory: unknown) => jsonRequest(app, 'PUT', '/api/storage/archive-folder', { directory })
+    expect((await storage.status()).archives).toBeNull()
+
+    for (const wrong of ['relative/folder', join(library.dataDirectory, 'archives'), library.dataDirectory, '']) {
+      const refused = await choose(wrong)
+      expect(refused.status, wrong).toBe(400)
+      expect(await refused.json()).toMatchObject({ error: expect.stringMatching(/folder/) })
+    }
+    const folder = join(root, 'Synced', 'Reader Archives')
+    const chosen = await choose(folder)
+    expect(chosen.status).toBe(200)
+    expect(readerStorageSchema.parse(await chosen.json()).archives).toEqual({ directory: folder, entries: [], source: 'saved' })
+    expect((await stat(folder)).isDirectory()).toBe(true)
+
+    // It is kept for the next start, and the archive goes there.
+    const restarted = createStorageService(library.db.$client, library.dataDirectory, null)
+    const bytes = await readFile(new URL('../fixtures/cardiology.pdf', import.meta.url))
+    await upload(app, '/api/papers/import', bytes, 'cardiology.pdf')
+    await restarted.saveArchive()
+    expect((await restarted.status()).archives).toMatchObject({ directory: folder, source: 'saved', entries: [expect.anything()] })
+    expect((await stat(join(library.dataDirectory, 'archive-folder.json'))).mode & 0o777).toBe(0o600)
+
+    const off = await choose(null)
+    expect(readerStorageSchema.parse(await off.json()).archives).toBeNull()
+    expect(await readdir(folder)).toHaveLength(1)
+
+    const fromEnvironment = createStorageService(library.db.$client, library.dataDirectory, join(root, 'from env'))
+    const configured = createApp(library.db, library.dataDirectory, { storage: fromEnvironment })
+    const kept = await jsonRequest(configured, 'PUT', '/api/storage/archive-folder', { directory: folder })
+    expect(kept.status).toBe(409)
+    expect((await fromEnvironment.status()).archives).toMatchObject({ directory: join(root, 'from env'), source: 'environment' })
+  }))
+
+  it('does not let a Reader behind the shared sign-in choose a folder on the server', () => withLibraries(async (create, root) => {
+    const library = create('library')
+    const previous = process.env.READER_GATEWAY_SECRET
+    process.env.READER_GATEWAY_SECRET = 'gateway-secret-for-test'
+    try {
+      const app = createApp(library.db, library.dataDirectory)
+      expect((await jsonRequest(app, 'PUT', '/api/storage/archive-folder', { directory: join(root, 'anywhere') })).status).toBe(403)
+    } finally {
+      if (previous === undefined) delete process.env.READER_GATEWAY_SECRET
+      else process.env.READER_GATEWAY_SECRET = previous
+    }
   }))
 
   it('warns when the archive folder is unavailable and leaves no partial file', () => withLibraries(async (create, root) => {

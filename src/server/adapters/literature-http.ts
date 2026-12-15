@@ -48,7 +48,9 @@ export function isEmail(value: string): boolean {
 
 export function serviceBaseUrl(raw: string): URL {
   const url = new URL(raw);
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+  // Plain http only reaches a stand-in on this computer, as the tests of the Mac app use.
+  const local = url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !local) || url.username || url.password || url.search || url.hash) {
     throw new Error("Invalid service URL.");
   }
   if (!url.pathname.endsWith("/")) url.pathname += "/";
