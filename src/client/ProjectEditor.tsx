@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { draftVersionSchema, outlineNodeSchema } from "../shared/projects";
+import { draftInstructionsLimit, draftVersionSchema, outlineNodeSchema } from "../shared/projects";
 import type { OutlineNode, ProjectDetails } from "../shared/projects";
 import Dialog from "./Dialog";
 import { libraryJson, libraryRequest } from "./libraryRequest";
@@ -22,6 +22,8 @@ function DraftEditor({ project, node, draft, onDraft, onSaveNode, onUnassign, as
   const api = `/api/projects/${project.id}/outline/${node.id}`;
   const [replacing, setReplacing] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  // Starts with the instructions that produced the current draft, so the next try can build on them.
+  const [instructions, setInstructions] = useState(node.draftInstructions ?? "");
   const versionsKey = ["draft-versions", node.id];
   const versions = useQuery({
     queryKey: versionsKey,
@@ -45,21 +47,32 @@ function DraftEditor({ project, node, draft, onDraft, onSaveNode, onUnassign, as
 
   const save = useMutation({ mutationFn: saveDraft, onSuccess: acceptNode });
   const generate = useMutation({
-    mutationFn: async (confirmReplace: boolean) => {
+    mutationFn: async ({ confirmReplace = false, revise = false }: { confirmReplace?: boolean; revise?: boolean }) => {
+      // The person's own edits are saved first, so a revision works from them and Draft versions keeps them.
       const previous = dirty ? await saveDraft(draft) : node;
       if (dirty) await acceptNode(previous);
       return libraryRequest(`${api}/draft`, outlineNodeSchema, libraryJson("POST", {
-        confirmReplace, expectedVersion: previous.version,
+        confirmReplace, revise, expectedVersion: previous.version, instructions: instructions.trim() || undefined,
       }));
     },
     onSuccess: acceptNode,
     onSettled: () => setReplacing(false),
   });
   const busy = save.isPending || generate.isPending;
+  const revising = generate.isPending && generate.variables.revise;
+  const canDraft = !busy && !oversized && !assigning && node.noteIds.length > 0;
 
   // The same number or citation in two sentences gives the same warning twice; one says it.
   const issues = node.issues.filter((issue, index, all) =>
     all.findIndex((other) => other.code === issue.code && other.text === issue.text && other.message === issue.message) === index);
+  // A sentence with several warnings is quoted once, with each warning under it.
+  const groups: { sentence: string; messages: string[] }[] = [];
+  for (const issue of issues) {
+    const sentence = issue.text && !issue.message.includes(issue.text) ? issue.text : "";
+    const same = sentence ? groups.find((group) => group.sentence === sentence) : undefined;
+    if (same) same.messages.push(issue.message);
+    else groups.push({ sentence, messages: [issue.message] });
+  }
   const status = busy ? "" : dirty ? "Unsaved changes" : !node.draftMd ? "" : node.issues.length ? "" : "Saved. No problems found.";
 
   return (
@@ -90,28 +103,41 @@ function DraftEditor({ project, node, draft, onDraft, onSaveNode, onUnassign, as
           <div className="project-issues">
             <strong>{dirty ? "Found in the saved version" : "Check before using"}</strong>
             <ul aria-label="Draft verification issues">
-              {issues.map((issue, index) => (
+              {groups.map(({ sentence, messages }, index) => (
                 <li key={index}>
-                  {issue.text && !issue.message.includes(issue.text) && <><span className="issue-sentence">“{issue.text}”</span>{" "}</>}
-                  {issue.message}
+                  {sentence ? <>
+                    <span className="issue-sentence">“{sentence}”</span>
+                    {messages.map((message, at) => <span key={at}>{" "}{message}</span>)}
+                  </> : messages[0]}
                 </li>
               ))}
             </ul>
           </div>
         )}
+        <label className="draft-instructions">
+          <span>Instructions for Claude</span>
+          <textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} rows={2}
+            maxLength={draftInstructionsLimit} disabled={busy}
+            placeholder="Optional. For example: two sentences, past tense, lead with the main finding. To change a draft, say what to change and choose Revise draft." />
+        </label>
         <div className="draft-actions">
           <button type="submit" className={dirty ? "primary-action" : "secondary-action"} disabled={!dirty || oversized || busy}>
             {save.isPending ? "Saving…" : "Save draft"}
           </button>
-          <button type="button" className="secondary-action" disabled={busy || oversized || assigning || !node.noteIds.length}
+          <button type="button" className="secondary-action" disabled={!canDraft}
             title={node.noteIds.length ? undefined : "Assign a note to this point first"}
             onClick={() => {
               save.reset();
               generate.reset();
               if (node.draftMd || dirty) setReplacing(true);
-              else generate.mutate(false);
+              else generate.mutate({});
             }}>
-            <Sparkles size={16} aria-hidden="true" />{generate.isPending ? "Drafting…" : "Draft paragraph"}
+            <Sparkles size={16} aria-hidden="true" />{generate.isPending && !revising ? "Drafting…" : "Draft paragraph"}
+          </button>
+          <button type="button" className="secondary-action" disabled={!canDraft || !draft.trim() || !instructions.trim()}
+            title={!draft.trim() ? "Draft this point first" : !instructions.trim() ? "Say what to change in Instructions for Claude" : undefined}
+            onClick={() => { save.reset(); generate.reset(); generate.mutate({ revise: true }); }}>
+            {revising ? "Revising…" : "Revise draft"}
           </button>
           <span className="project-meta" role="status">{status}</span>
           <button type="button" className="text-action" onClick={() => setVersionsOpen(true)}>Draft versions</button>
@@ -127,6 +153,7 @@ function DraftEditor({ project, node, draft, onDraft, onSaveNode, onUnassign, as
               <details key={version.version}>
                 <summary>Version {version.version}<small>{new Date(version.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</small></summary>
                 <p>{version.draftMd}</p>
+                {version.instructions && <p className="project-meta">Instructions: {version.instructions}</p>}
                 <button type="button" className="secondary-action" onClick={() => { onDraft(version.draftMd); setVersionsOpen(false); }}>Use this version</button>
               </details>
             ))}
@@ -138,7 +165,7 @@ function DraftEditor({ project, node, draft, onDraft, onSaveNode, onUnassign, as
           <p>The current draft will be saved as a previous version before it is replaced.</p>
           <div className="dialog-actions">
             <button type="button" className="secondary-action" disabled={generate.isPending} onClick={() => setReplacing(false)}>Cancel</button>
-            <button type="button" className="primary-action" disabled={generate.isPending} onClick={() => generate.mutate(true)}>
+            <button type="button" className="primary-action" disabled={generate.isPending} onClick={() => generate.mutate({ confirmReplace: true })}>
               {generate.isPending ? "Drafting…" : "Replace draft"}
             </button>
           </div>
@@ -217,7 +244,7 @@ export default function ProjectEditor({ project, selected, select, drafts, setDr
     <div className="project-editor" key={selected.id}>
       <NodeHeading project={project} node={selected} onSaveNode={onSaveNode} onDelete={onDelete} />
       {selected.parentId ? (
-        <DraftEditor project={project} node={selected} draft={drafts[selected.id] ?? selected.draftMd}
+        <DraftEditor key={selected.id} project={project} node={selected} draft={drafts[selected.id] ?? selected.draftMd}
           onDraft={(value) => setDraft(selected.id, value)} onSaveNode={onSaveNode} onUnassign={unassign} assigning={assigning} />
       ) : (
         <div className="section-preview">

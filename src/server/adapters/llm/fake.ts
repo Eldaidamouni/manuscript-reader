@@ -1,3 +1,4 @@
+import { sourceNumbers } from "../../verify-draft";
 import { LlmProviderError, outputLimit, type LlmProvider } from "./types";
 
 const fixtureQuote = "on long-term prognosis of elderly";
@@ -10,10 +11,19 @@ function scriptedAnswer(prompt: string): string {
   }
   if (prompt.startsWith("TASK: DRAFT_PARAGRAPH")) {
     if (/unsupported-fixture/i.test(prompt)) return "The reported estimate was 987654 [@unassigned-fixture].";
+    // A revision begins "In brief," so tests can tell it from a fresh draft.
+    if (/"currentDraft"\s*:/.test(prompt)) {
+      const fresh = scriptedAnswer(prompt.replace(/,?"currentDraft"\s*:\s*"(?:[^"\\]|\\.)*"/, ""));
+      if (fresh === "NO_FINDING") return fresh;
+      return `In brief, ${fresh.charAt(0).toLowerCase()}${fresh.slice(1)}`;
+    }
     const key = /"citekey"\s*:\s*"([^"]+)"/i.exec(prompt)?.[1];
-    // Write from the first highlighted passage, so tests can see that it arrived.
+    // Write from the first highlighted passage, in other words than its own, so tests can see that it arrived.
     const quote = /"passage"\s*:\s*\{"pageNumber"\s*:\s*\d+\s*,\s*"quote"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(prompt)?.[1];
-    if (key && quote) return `${(JSON.parse(quote) as string).trim().replace(/\.+$/u, "")} [@${key}].`;
+    if (key && quote) {
+      const values = [...new Set(sourceNumbers(JSON.parse(quote) as string))];
+      return values.length ? `Reported values included ${values.join(" and ")} [@${key}].` : `The cited passage addresses this point [@${key}].`;
+    }
     // Without a passage, a confirmed field, or a number in a note, the fake finds no finding.
     if (!quote && !/"fields"\s*:\s*\{"/.test(prompt) && !/"bodyMd"\s*:\s*"[^"]*\d/.test(prompt)) return "NO_FINDING";
     return key ? `The assigned evidence describes follow-up [@${key}].` : "The assigned evidence was insufficient.";

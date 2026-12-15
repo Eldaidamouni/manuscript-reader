@@ -468,6 +468,27 @@
   line-height: 1.65;
 }
 
+.draft-instructions {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.draft-instructions textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .draft-actions {
   position: sticky;
   z-index: 1;

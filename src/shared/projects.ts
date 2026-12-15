@@ -67,7 +67,7 @@ export const projectSchema = projectInputSchema.extend({ id: z.ulid(), paperCoun
 export const projectUpdateSchema = z.object(projectFields).partial().strict();
 
 export const draftIssueSchema = z.object({
-  code: z.enum(["unknown-citekey", "missing-citation", "unsupported-number", "unknown-note", "missing-note"]),
+  code: z.enum(["unknown-citekey", "missing-citation", "unsupported-number", "unknown-note", "missing-note", "close-wording", "secondary-citation"]),
   text: z.string(),
   message: z.string(),
 });
@@ -75,7 +75,7 @@ export const draftIssueSchema = z.object({
 export const outlineNodeSchema = z.object({
   id: z.ulid(), parentId: z.ulid().nullable(),
   title: z.string(), position: z.number().int().nonnegative(),
-  draftMd: z.string(), issues: z.array(draftIssueSchema), noteIds: z.array(z.ulid()),
+  draftMd: z.string(), draftInstructions: z.string().nullable(), issues: z.array(draftIssueSchema), noteIds: z.array(z.ulid()),
   version: z.number().int().nonnegative(),
 });
 export const outlineInputSchema = z.object({
@@ -89,16 +89,20 @@ export const outlineUpdateSchema = z.object({
 }).strict();
 export const projectPapersInputSchema = z.object({ paperIds: z.array(z.ulid()).max(2_000) }).strict();
 export const outlineNotesInputSchema = z.object({ noteIds: z.array(z.ulid()).max(1_000) }).strict();
+export const draftInstructionsLimit = 2000;
 export const draftRequestSchema = z.object({
   confirmReplace: z.boolean().default(false),
   expectedVersion: z.number().int().nonnegative().optional(),
-}).strict();
+  // The author's instructions for a new draft, or feedback on the current one when revising.
+  instructions: z.string().trim().max(draftInstructionsLimit).optional(),
+  revise: z.boolean().default(false),
+}).strict().refine(({ revise, instructions }) => !revise || !!instructions, { message: 'Say what to change before revising.' });
 export const placementSchema = z.object({ noteId: z.ulid(), nodeId: z.ulid() });
 export const projectDetailsSchema = projectSchema.extend({
   papers: z.array(paperSchema), notes: z.array(noteSchema), nodes: z.array(outlineNodeSchema),
 });
 export const draftVersionSchema = z.object({
-  version: z.number().int().nonnegative(), draftMd: z.string(), createdAt: z.string(),
+  version: z.number().int().nonnegative(), draftMd: z.string(), instructions: z.string().nullable(), createdAt: z.string(),
 });
 export const projectAnswerSchema = z.object({
   id: z.ulid(), question: z.string(), text: z.string(), issues: z.array(draftIssueSchema), createdAt: z.string(),

@@ -62,7 +62,8 @@ test("draft a paragraph from the highlighted passage, and refuse a point with on
     await page.getByRole("button", { name: "Draft paragraph", exact: true }).click();
     expect((await drafted).status()).toBe(200);
     const editor = page.getByRole("textbox", { name: "Draft text" });
-    await expect(editor).toContainText("present in 23.4% of the 812 patients");
+    // Since M43 the fake writes in its own words, with the passage's numbers.
+    await expect(editor).toContainText("Reported values included 23.4 and 812");
     await expect(page.getByRole("status").filter({ hasText: "Saved. No problems found." })).toBeVisible();
     await expect(page.getByText("Check before using")).toHaveCount(0);
 

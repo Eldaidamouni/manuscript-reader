@@ -18,7 +18,7 @@ function reference(citekey: string, title: string): Paper {
 }
 
 function node(title: string, draftMd: string, position = 0, parentId: string | null = null): OutlineNode {
-  return { id: ulid(), parentId, title, position, draftMd, issues: [], noteIds: [], version: 0 };
+  return { id: ulid(), parentId, title, position, draftMd, draftInstructions: null, issues: [], noteIds: [], version: 0 };
 }
 
 function fixture(cslStyle: ProjectDetails["cslStyle"]): ProjectDetails {

@@ -84,13 +84,15 @@ export function draftEvidence(db: ReaderDatabase, members: Paper[], available: N
   }))
   const citekeys = sources.flatMap(({ citekey }) => citekey ?? [])
   const quotes = notes.flatMap(({ passage }) => passage?.quote ?? [])
+  // The paper's own words, compared for copied wording and for what the paper cites from elsewhere.
+  const quoted = notes.flatMap(({ citekey, passage }) => passage ? [{ citekey, quote: passage.quote }] : [])
   const fields = summaries.flatMap(({ fields }) => Object.values(fields))
   // A page number is where a passage is, not something it says, so it is not evidence for a number.
   const texts = [...notes.map(({ bodyMd }) => bodyMd), ...quotes, ...fields]
   // Whether a note states a finding is for the model to judge, but a few words alone ("Add to intro") cannot.
   const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0
   const worthAsking = quotes.length > 0 || fields.length > 0 || notes.some(({ bodyMd }) => wordsOf(bodyMd) >= 4)
-  return { notes, summaries, sources, citekeys, texts, worthAsking }
+  return { notes, summaries, sources, citekeys, texts, passages: quoted, worthAsking }
 }
 
 function readNodes(db: ReaderDatabase, id: string, members: Paper[], notes: Note[]) {
@@ -107,10 +109,10 @@ function readNodes(db: ReaderDatabase, id: string, members: Paper[], notes: Note
     if (current) current.push(binding.noteId)
     else assignments.set(binding.nodeId, [binding.noteId])
   }
-  return nodeRows.map(({ id: nodeId, parentId, title, position, draftMd, version }): OutlineNode => {
+  return nodeRows.map(({ id: nodeId, parentId, title, position, draftMd, draftInstructions, version }): OutlineNode => {
     const noteIds = assignments.get(nodeId) ?? []
     const issues = draftMd.trim() ? verifyDraft(draftMd, draftEvidence(db, members, notes, noteIds)) : []
-    return { id: nodeId, parentId, title, position, draftMd, version, noteIds, issues }
+    return { id: nodeId, parentId, title, position, draftMd, draftInstructions, version, noteIds, issues }
   })
 }
 
@@ -179,20 +181,21 @@ export function createNode(db: ReaderDatabase, projectId: string, input: { paren
     const now = new Date()
     const position = siblingRows(tx, projectId, input.parentId).length
     tx.insert(outlineNodes).values({ ...input, id, projectId, position, createdAt: now, updatedAt: now }).run()
-    return { ...input, id, position, draftMd: '', version: 0, noteIds: [], issues: [] }
+    return { ...input, id, position, draftMd: '', draftInstructions: null, version: 0, noteIds: [], issues: [] }
   }, { behavior: 'immediate' })
 }
 
-function replaceDraft(db: ReaderDatabase, node: typeof outlineNodes.$inferSelect, draftMd: string, edited: boolean) {
-  if (node.draftMd === draftMd) return
+/** A draft from Claude keeps the author's instructions that produced it; one saved by hand has none. */
+function replaceDraft(db: ReaderDatabase, node: typeof outlineNodes.$inferSelect, draftMd: string, edited: boolean, instructions: string | null) {
+  if (node.draftMd === draftMd && node.draftInstructions === instructions) return
   const now = new Date()
   if (node.draftMd.trim()) {
     db.insert(draftVersions).values({
-      id: ulid(), nodeId: node.id, draftMd: node.draftMd, version: node.version,
+      id: ulid(), nodeId: node.id, draftMd: node.draftMd, instructions: node.draftInstructions, version: node.version,
       createdAt: now, updatedAt: now,
     }).run()
   }
-  db.update(outlineNodes).set({ draftMd, edited, version: node.version + 1, updatedAt: now })
+  db.update(outlineNodes).set({ draftMd, draftInstructions: instructions, edited, version: node.version + 1, updatedAt: now })
     .where(eq(outlineNodes.id, node.id)).run()
 }
 
@@ -214,7 +217,7 @@ export function updateNode(
       siblings.splice(input.position, 0, node)
       updatePositions(tx, siblings)
     }
-    if (input.draftMd !== undefined) replaceDraft(tx, node, input.draftMd, true)
+    if (input.draftMd !== undefined && input.draftMd !== node.draftMd) replaceDraft(tx, node, input.draftMd, true, null)
     return loadProject(tx, projectId)?.nodes.find(({ id }) => id === nodeId)
   }, { behavior: 'immediate' })
 }
@@ -250,15 +253,15 @@ export function setNodeNotes(db: ReaderDatabase, projectId: string, nodeId: stri
   }, { behavior: 'immediate' })
 }
 
-export function saveGeneratedDraft(db: ReaderDatabase, projectId: string, nodeId: string, markdown: string) {
+export function saveGeneratedDraft(db: ReaderDatabase, projectId: string, nodeId: string, markdown: string, instructions: string | null = null) {
   const node = findNode(db, projectId, nodeId)
   if (!node) return undefined
-  replaceDraft(db, node, markdown, false)
+  replaceDraft(db, node, markdown, false, instructions)
   return loadProject(db, projectId)?.nodes.find(({ id }) => id === nodeId)
 }
 
 export function listDraftVersions(db: ReaderDatabase, nodeId: string) {
-  return db.select({ version: draftVersions.version, draftMd: draftVersions.draftMd, createdAt: draftVersions.createdAt })
+  return db.select({ version: draftVersions.version, draftMd: draftVersions.draftMd, instructions: draftVersions.instructions, createdAt: draftVersions.createdAt })
     .from(draftVersions).where(eq(draftVersions.nodeId, nodeId)).orderBy(desc(draftVersions.version)).all()
     .map((version) => ({ ...version, createdAt: version.createdAt.toISOString() }))
 }

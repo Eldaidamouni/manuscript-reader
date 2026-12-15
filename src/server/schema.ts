@@ -213,6 +213,8 @@ export const outlineNodes = sqliteTable('outline_nodes', {
   title: text().notNull(),
   position: integer().notNull(),
   draftMd: text('draft_md').notNull().default(''),
+  // The author's instructions that produced the current draft. A draft saved by hand has none.
+  draftInstructions: text('draft_instructions'),
   edited: integer({ mode: 'boolean' }).notNull().default(false),
   version: integer().notNull().default(0),
   ...timestamps(),
@@ -231,6 +233,7 @@ export const draftVersions = sqliteTable('draft_versions', {
   nodeId: text('node_id').notNull().references(() => outlineNodes.id, { onDelete: 'cascade' }),
   version: integer().notNull(),
   draftMd: text('draft_md').notNull(),
+  instructions: text(),
   ...timestamps(),
 }, (table) => [unique('draft_versions_unique').on(table.nodeId, table.version)])
 

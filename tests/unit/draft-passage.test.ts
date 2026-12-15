@@ -91,7 +91,8 @@ describe('M41 drafting from the highlighted passage', () => {
     const paperId = addPaper(db)
     const highlight = textHighlight(db, paperId, passage)
     const note = addNote(db, paperId, highlight.id)
-    let answer = (key: string) => `Discordance between the two measures was present in 23.4% of 812 patients [@${key}].`
+    // In its own words since M43: a copy of the passage now gets a wording warning.
+    let answer = (key: string) => `Among the 812 patients, 23.4% showed disagreement between the two measures [@${key}].`
     const provider = providerFor((prompt) => answer(citekeyOf(prompt) ?? 'missing'))
     const app = createApp(db, dataDirectory, { getProvider: () => provider })
     const { nodeRoute } = await setupPoint(app, paperId, [note.id])
@@ -136,7 +137,7 @@ describe('M41 drafting from the highlighted passage', () => {
   it('accepts a number that PDF text split, and still flags one that could be two numbers', () => withDatabase(async ({ db, dataDirectory }) => {
     const paperId = addPaper(db)
     const note = addNote(db, paperId, textHighlight(db, paperId, 'The hazard ratio was 0. 87, the odds ratio 1.\n42, and the rate 2.0 9 per year.').id)
-    const provider = providerFor((prompt) => `The hazard ratio was 0.87, the odds ratio 1.42, and the rate 2.09 per year [@${citekeyOf(prompt)}].`)
+    const provider = providerFor((prompt) => `Rates were 2.09 per year, with a hazard ratio of 0.87 and an odds ratio of 1.42 [@${citekeyOf(prompt)}].`)
     const app = createApp(db, dataDirectory, { getProvider: () => provider })
     const { nodeRoute } = await setupPoint(app, paperId, [note.id])
     const response = await request(app, 'POST', nodeRoute + '/draft', { expectedVersion: 0 })
@@ -160,7 +161,7 @@ describe('M41 drafting from the highlighted passage', () => {
     expect(project.nodes.find(({ id }) => id === node.id)).toMatchObject({ version: 0, draftMd: '' })
 
     savePaperSummary(db, paperId, 1, {
-      population: { text: 'Adults with chronic kidney disease.', pageNumber: null, status: 'confirmed' },
+      population: { text: 'Adults with chronic cardiac disease.', pageNumber: null, status: 'confirmed' },
     })
     const drafted = await request(app, 'POST', nodeRoute + '/draft', { expectedVersion: 0 })
     expect(drafted.status).toBe(200)
@@ -239,7 +240,7 @@ describe('M41 drafting from the highlighted passage', () => {
     // Reader never links a note to another paper's highlight; this guards the AI setting if a link ever goes wrong.
     db.update(notes).set({ highlightId: foreign.id }).where(eq(notes.id, note.id)).run()
     savePaperSummary(db, paperId, 1, {
-      population: { text: 'Adults with chronic kidney disease.', pageNumber: null, status: 'confirmed' },
+      population: { text: 'Adults with chronic cardiac disease.', pageNumber: null, status: 'confirmed' },
     })
     const provider = providerFor((prompt) => `A finding [@${citekeyOf(prompt)}].`)
     const app = createApp(db, dataDirectory, { getProvider: () => provider })
