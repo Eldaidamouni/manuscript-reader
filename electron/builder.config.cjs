@@ -19,6 +19,8 @@ module.exports = {
     // A zip, which Safari opens by itself. The updater needs it too. Disk images fail on this Mac (M37).
     target: ["zip"],
     category: "public.app-category.productivity",
+    // Reader's own icon (M42). An absolute path, because the build runs from build/stage. electron/icon/make-icon.sh makes it.
+    icon: `${__dirname}/icon/icon.icns`,
     identity: sign ? undefined : "-",
     hardenedRuntime: true,
     notarize,
