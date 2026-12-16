@@ -113,3 +113,52 @@ test("a LibKey link typed in Settings opens the paper on LibKey by its bare DOI 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("the paper menu and the Add button name the same waiting paper, after the last-opened paper was added (M65)", async ({ page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "reader-get-pdfs-menu-e2e-"));
+  const downloads = join(dir, "Downloads");
+  await mkdir(downloads);
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(join(dir, "data"), { LLM_PROVIDER: "fake", READER_DOWNLOADS_DIR: downloads });
+    const { url } = reader;
+    const headers = { Origin: url };
+    const reference = async (title: string, author: string, year: number, doi: string) => paperSchema.parse(await (await page.request.post(url + "/api/references", { headers, data: {
+      title, authors: [author], journal: null, year, doi, pmid: null, pmcid: null, abstract: "A short abstract.",
+    } })).json());
+    const papers = [
+      await reference("A trial of a new drug", "Ann Zed", 2020, "10.5555/zed.1"),
+      await reference("A cohort of older adults", "Mia Lee", 2018, "10.5555/lee.3"),
+      await reference("A registry of heart failure", "Bo Yi", 2016, "10.5555/yi.4"),
+    ];
+    const project = projectSchema.parse(await (await page.request.post(url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+    await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: papers.map(({ id }) => id) } });
+    await page.context().route("https://doi.org/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>Publisher</p>" }));
+    expect((await page.request.put(url + "/api/settings/library-link", { headers, data: { prefix: "https://doi.org/" } })).ok()).toBe(true);
+    await page.goto(`${url}/projects/${project.id}?tab=evidence`);
+    await page.getByRole("button", { name: "Get PDFs" }).click();
+    const dialog = page.getByRole("dialog", { name: "Get PDFs" });
+
+    // Zed is opened and its PDF arrives; then a PDF without a DOI arrives.
+    const opening = page.waitForEvent("popup");
+    await dialog.getByRole("button", { name: "Open next: Zed 2020" }).click();
+    await (await opening).close();
+    await writeFile(join(downloads, "zed.pdf"), textPdf(["A trial of a new drug", "doi:10.5555/zed.1"]));
+    await expect(dialog.getByRole("status")).toHaveText("Added 1 of 3.");
+    // The browser saves Zed again, stamped differently: nothing to ask about.
+    await writeFile(join(downloads, "zed (1).pdf"), textPdf(["A trial of a new drug", "doi:10.5555/zed.1", "Downloaded again"]));
+    await writeFile(join(downloads, "scan.pdf"), textPdf(["A registry of heart failure", "Results for 31 people."]));
+    await expect(dialog).toContainText("scan.pdf arrived, but its DOI doesn’t match a paper here.");
+    await expect(dialog).not.toContainText("zed (1).pdf");
+    const menu = dialog.getByRole("combobox", { name: "Paper for scan.pdf" });
+    const chosen = await menu.locator("option:checked").textContent();
+    await expect(dialog.getByRole("button", { name: `Add to ${chosen}` })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Add to Zed 2020" })).toHaveCount(0);
+    await menu.selectOption({ label: "Yi 2016" });
+    await dialog.getByRole("button", { name: "Add to Yi 2016" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("Added 2 of 3.");
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

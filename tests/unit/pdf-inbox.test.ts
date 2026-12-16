@@ -105,6 +105,30 @@ it('attaches a downloaded PDF only when its DOI matches a waiting paper, and ask
   expect(await check()).toMatchObject({ watching: false, unsure: [] })
 }))
 
+it('skips a second copy of a PDF already added, even when the publisher stamped each copy differently (M65)', () => withInbox(async ({ db, downloads, call, reference, check, upload }) => {
+  const alpha = await reference('10.5555/alpha.1', 'Alpha cohort study')
+  const beta = await reference('10.5555/beta.2', 'Beta trial of a new drug')
+  // A paper outside this dialog that already has its PDF.
+  const gamma = await upload(['Gamma cohort study', 'doi:10.5555/gamma.3', 'Methods.'])
+  expect(gamma.doi).toBe('10.5555/gamma.3')
+  await call('POST', '/api/pdf-inbox/start', { paperIds: [alpha, beta] })
+  await call('POST', '/api/pdf-inbox/expect', { paperId: alpha })
+  await writeFile(join(downloads, 'alpha.pdf'), textPdf(['Alpha cohort study', 'doi:10.5555/alpha.1', 'Downloaded on 16 December at 12:06']))
+  await check()
+  expect((await check()).attached.map(({ paperId }) => paperId)).toEqual([alpha])
+  const kept = fileOf(db, alpha)
+
+  // The browser saved the same article again a moment later: same DOI, other bytes.
+  await writeFile(join(downloads, 'alpha (1).pdf'), textPdf(['Alpha cohort study', 'doi:10.5555/alpha.1', 'Downloaded on 16 December at 12:07']))
+  await writeFile(join(downloads, 'gamma.pdf'), textPdf(['Gamma cohort study', 'doi:10.5555/gamma.3', 'Another copy.']))
+  await check()
+  const after = await check()
+  expect(after.unsure).toEqual([])
+  expect(after.attached.map(({ paperId }) => paperId)).toEqual([alpha])
+  expect(fileOf(db, alpha)).toBe(kept)
+  expect(fileOf(db, beta)).toBeNull()
+}))
+
 it('says how to allow Reader to read the Downloads folder when it cannot', () => withInbox(async ({ call, reference }) => {
   const alpha = await reference('10.5555/alpha.1', 'Alpha cohort study')
   const state = pdfInboxStateSchema.parse(await (await call('POST', '/api/pdf-inbox/start', { paperIds: [alpha] })).json())

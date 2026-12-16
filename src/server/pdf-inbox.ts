@@ -15,7 +15,7 @@ import {
 } from '../shared/pdf-inbox'
 import type { ReaderDatabase } from './database'
 import { normalizeDoi } from './identifiers'
-import { findPaper, findPaperByHash } from './library-store'
+import { findPaper, findPaperByDoi, findPaperByHash } from './library-store'
 import { extractPdf, looksLikePdf, pdfSha256 } from './pdf'
 import { importPaperPdf, maxPdfSize } from './pdf-library'
 import { ReaderError } from './reader-error'
@@ -79,6 +79,9 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
     const meta = await extractPdf(bytes, fileName).catch(() => null)
     if (!meta) return
     const doi = meta.doi ? normalizeDoi(meta.doi) : null
+    // Another copy of a paper that already has its PDF, such as the browser saving it twice: publishers stamp each
+    // download, so the bytes differ, but the DOI is the same (M65). Skipped like an identical file.
+    if (doi && findPaperByDoi(db, doi)?.fileSha256) return
     const match = doi ? [...current.waiting].find((paperId) => {
       const paper = findPaper(db, paperId)
       return !!paper?.doi && !paper.fileSha256 && normalizeDoi(paper.doi) === doi

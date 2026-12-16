@@ -83,8 +83,11 @@ export function GetPdfs({ rows, close }: { rows: EvidenceRow[]; close: () => voi
         {state && state.unsure.length > 0 && (
           <section className="get-pdfs-unsure" aria-label="PDFs to check">
             {state.unsure.map((file) => {
-              const chosen = choices[file.id] ?? file.expected?.paperId ?? waiting[0]?.paperId ?? "";
-              const study = papers.find(({ paperId }) => paperId === chosen)?.study;
+              // Only a paper still waiting can be chosen, so the menu and the button always name the same one (M65):
+              // the paper opened last may have been added already.
+              const isWaiting = (paperId: string | undefined) => waiting.some((row) => row.paperId === paperId);
+              const chosen = [choices[file.id], file.expected?.paperId].find(isWaiting) ?? waiting[0]?.paperId ?? "";
+              const study = waiting.find(({ paperId }) => paperId === chosen)?.study;
               return (
                 <div key={file.id} className="get-pdfs-file">
                   <p><strong>{file.fileName}</strong> arrived, but its DOI doesn’t match a paper here.
