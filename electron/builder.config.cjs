@@ -25,6 +25,8 @@ module.exports = {
     hardenedRuntime: true,
     notarize,
     minimumSystemVersion: "13.0",
+    // Get PDFs (M63) reads new PDFs in Downloads while its dialog is open. macOS shows this when it asks once.
+    extendInfo: { NSDownloadsFolderUsageDescription: "Reader adds the PDFs you download while Get PDFs is open." },
     // The same name in every release, so the download link on the GitHub page never changes.
     artifactName: "Manuscript-Reader-mac-${arch}.${ext}",
   },

@@ -16,12 +16,12 @@ import { highlights, noteTags, notes, pages, papers, paperTags, projectPapers, t
 
 const { id, title, authors, journal, year, doi, pmid, pmcid, abstract, citekey,
   readStatus, aiPolicy, fileSha256, hasTextLayer, pageCount, sourceFormat, readingPosition, lastReadAt, bookmarks, openAccess,
-  volume, issue, pages: paperPages, journalAbbrev } = getTableColumns(papers)
+  volume, issue, pages: paperPages, journalAbbrev, acceptedManuscript } = getTableColumns(papers)
 
 const paperFields = {
   id, title, authors, journal, year, doi, pmid, pmcid, abstract, citekey,
   readStatus, aiPolicy, fileSha256, hasTextLayer, pageCount, sourceFormat, readingPosition, lastReadAt, bookmarks, openAccess,
-  volume, issue, pages: paperPages, journalAbbrev,
+  volume, issue, pages: paperPages, journalAbbrev, acceptedManuscript,
   tags: sql<string>`(
     SELECT json_group_array(name)
     FROM (

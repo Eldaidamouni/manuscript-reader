@@ -320,8 +320,9 @@ describe("Migration 0019", () => {
       try {
         const rows = migrated.db.$client.prepare("SELECT * FROM papers ORDER BY id").all() as Record<string, unknown>[];
         expect(rows).toHaveLength(33);
-        expect(rows.map(({ volume, issue, pages, journal_abbrev, ...rest }) => {
-          expect([volume, issue, pages, journal_abbrev]).toEqual([null, null, null, null]);
+        // Later migrations add their own columns; 0023 (M63) marks no old paper as an accepted manuscript.
+        expect(rows.map(({ volume, issue, pages, journal_abbrev, accepted_manuscript, ...rest }) => {
+          expect([volume, issue, pages, journal_abbrev, accepted_manuscript]).toEqual([null, null, null, null, 0]);
           return rest;
         })).toEqual(oldRows);
       } finally {

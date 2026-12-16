@@ -12,6 +12,7 @@ import { getCrossrefProvider } from './adapters/crossref'
 import { getPmcProvider } from './adapters/pmc'
 import { getPubMedProvider } from './adapters/pubmed'
 import { getUnpaywallProvider } from './adapters/unpaywall'
+import { registerPdfInboxRoutes, type PdfInboxOptions } from './pdf-inbox'
 import { createContact, registerContactRoutes } from './contact'
 import { readerDataDirectory, type ReaderAppDatabase } from './database'
 import { registerEvidenceRoutes } from './evidence-table'
@@ -44,7 +45,7 @@ const highlightFields = {
   rects: spikeHighlights.rects,
 }
 
-export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirectory(), settings?: AiOptions & LiteratureOptions & ReferencesOptions & ProjectExportOptions & StorageOptions & WordPreviewOptions) {
+export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirectory(), settings?: AiOptions & LiteratureOptions & ReferencesOptions & ProjectExportOptions & StorageOptions & WordPreviewOptions & PdfInboxOptions) {
   const app = new Hono()
   const connection = createAiConnection(dataDirectory)
   const contact = createContact(dataDirectory)
@@ -130,6 +131,7 @@ export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirec
   registerOwnTextRoutes(app, db, options)
   registerNoteRoutes(app, db)
   registerTrashRoutes(app, db, dataDirectory)
+  registerPdfInboxRoutes(app, db, dataDirectory, options)
   registerStorageRoutes(app, options.storage ?? createStorageService(db.$client, dataDirectory))
   return app
 }

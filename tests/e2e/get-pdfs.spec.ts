@@ -1,0 +1,80 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { paperSchema } from "../../src/shared/library";
+import { projectSchema } from "../../src/shared/projects";
+import { textPdf } from "../unit/text-pdf";
+import { startReader } from "./local-server";
+
+test("Get PDFs opens each paper in the browser and adds the PDFs saved to Downloads, asking about any it can't match", async ({ page }) => {
+  test.setTimeout(90_000);
+  const dir = await mkdtemp(join(tmpdir(), "reader-get-pdfs-e2e-"));
+  // Never the owner's Downloads: the test's own folder.
+  const downloads = join(dir, "Downloads");
+  await mkdir(downloads);
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(join(dir, "data"), { LLM_PROVIDER: "fake", READER_DOWNLOADS_DIR: downloads });
+    const { url } = reader;
+    const headers = { Origin: url };
+    const reference = async (title: string, author: string, year: number, doi: string | null) => paperSchema.parse(await (await page.request.post(url + "/api/references", { headers, data: {
+      title, authors: [author], journal: null, year, doi, pmid: null, pmcid: null, abstract: "A short abstract.",
+    } })).json());
+    const hu = await reference("Effect of orthostatic hypotension on long-term prognosis", "Jiaman Hu", 2024, "10.3389/fcvm.2024.1342379");
+    const zed = await reference("A trial of a new drug", "Ann Zed", 2020, "10.5555/zed.1");
+    const lee = await reference("A cohort of older adults", "Mia Lee", 2018, "10.5555/lee.3");
+    await reference("Notes from a meeting", "Bo Yi", 2019, null).then(async (yi) => {
+      const project = projectSchema.parse(await (await page.request.post(url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+      await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: [hu.id, zed.id, lee.id, yi.id] } });
+      await page.goto(`${url}/projects/${project.id}?tab=evidence`);
+    });
+    // Paid papers open through the library. The test answers for the library's site.
+    await page.context().route("https://proxy.example.edu/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>Library</p>" }));
+    const dialog = page.getByRole("dialog", { name: "Get PDFs" });
+
+    // Without a library link, a paper that isn't free says how to open it.
+    await page.getByRole("button", { name: "Get PDFs" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("Added 0 of 4.");
+    await expect(dialog).toContainText("Not free. Add your library link in Settings to open it through your library.");
+    await expect(dialog).toContainText("No DOI to look it up. Use Add PDF in the table.");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    expect((await page.request.put(url + "/api/settings/library-link", { headers, data: { prefix: "https://proxy.example.edu/login?url=" } })).ok()).toBe(true);
+    await page.reload();
+
+    await page.getByRole("button", { name: "Get PDFs" }).click();
+    const opening = page.waitForEvent("popup");
+    await dialog.getByRole("button", { name: "Open next: Hu 2024" }).click();
+    const popup = await opening;
+    await popup.waitForLoadState();
+    expect(popup.url()).toBe("https://proxy.example.edu/login?url=https://doi.org/10.3389/fcvm.2024.1342379");
+    await popup.close();
+    // The browser saves the PDF; its DOI matches, so it is added by itself.
+    await writeFile(join(downloads, "hu.pdf"), await readFile("tests/fixtures/cardiology.pdf"));
+    await expect(dialog.getByRole("status")).toHaveText("Added 1 of 4.");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "Hu 2024" })).toContainText("Added");
+
+    // A PDF with no DOI is not added until the owner says which paper it is.
+    const next = page.waitForEvent("popup");
+    await dialog.getByRole("button", { name: "Open next: Zed 2020" }).click();
+    await (await next).close();
+    await writeFile(join(downloads, "zed.pdf"), textPdf(["A trial of a new drug", "Results for 31 people."]));
+    await expect(dialog).toContainText("zed.pdf arrived, but its DOI doesn’t match a paper here.");
+    await expect(dialog.getByRole("status")).toHaveText("Added 1 of 4.");
+    await dialog.getByRole("button", { name: "Add to Zed 2020" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("Added 2 of 4.");
+
+    // An author manuscript is added and labelled, here and in the table and the reader.
+    await writeFile(join(downloads, "lee.pdf"), textPdf(["HHS Public Access", "Author manuscript", "A cohort of older adults", "doi:10.5555/lee.3"]));
+    await expect(dialog.getByRole("listitem").filter({ hasText: "Lee 2018" })).toContainText("Added · Accepted manuscript");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    const table = page.getByRole("table");
+    await expect(table.getByRole("rowheader").filter({ hasText: "Lee 2018" })).toContainText("Accepted manuscript");
+    await expect(table.getByRole("rowheader").filter({ hasText: "Hu 2024" })).not.toContainText("Add PDF");
+    await page.goto(`${url}/paper/${lee.id}`);
+    await expect(page.getByText("Accepted manuscript: its page numbers differ from the journal’s.")).toBeVisible();
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

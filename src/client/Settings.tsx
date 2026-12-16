@@ -9,7 +9,7 @@ import { libraryJson, libraryRequest } from "./libraryRequest";
 import { readerNavigationShortcuts } from "./keyboard";
 import RecentlyDeleted from "./RecentlyDeleted";
 import LocalModelSettings from "./LocalModelSettings";
-import { CrossrefContact, NcbiKey } from "./ServiceSettings";
+import { CrossrefContact, LibraryLink, NcbiKey } from "./ServiceSettings";
 import StorageSettings from "./StorageSettings";
 import { readTheme, saveTheme, type Theme } from "./theme";
 import "./ai.css";
@@ -220,6 +220,7 @@ export default function Settings() {
         {settings.data && !account && <LocalModelSettings settings={settings.data} />}
         <PubMedContact />
         <CrossrefContact />
+        <LibraryLink />
         <Appearance />
         <StorageSettings />
         <RecentlyDeleted />

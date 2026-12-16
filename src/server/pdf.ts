@@ -120,6 +120,13 @@ function splitAuthors(author: string) {
   return commaSeparated.every((name) => /\S\s+\S/.test(name)) ? commaSeparated : [author]
 }
 
+/**
+ * The cover lines of an author's accepted manuscript: NIH and HHS public access, Europe PMC, and publishers' own.
+ * Only the first page is read, where these lines are; a sentence that the manuscript "was accepted" does not count.
+ */
+const manuscriptLines = [/\bHHS Public Access\b/i, /\bNIH Public Access\b/i, /\bEurope PMC Funders Group\b/i, /\bauthor manuscript\b/i, /\baccepted manuscript\b/i]
+export const acceptedManuscript = (firstPage: string) => manuscriptLines.some((line) => line.test(firstPage))
+
 export async function extractPdf(bytes: Buffer, filename: string) {
   const { getDocument, VerbosityLevel } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const loading = getDocument({
@@ -168,6 +175,7 @@ export async function extractPdf(bytes: Buffer, filename: string) {
       title,
       authors,
       doi: findDoi(extractedPages),
+      acceptedManuscript: acceptedManuscript(firstPage),
       year: publicationYear ? Number(publicationYear) : null,
       hasTextLayer: characterCount >= 200,
       pageCount: document.numPages,

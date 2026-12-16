@@ -486,3 +486,73 @@
   gap: 0.75rem;
   margin-top: 0.6rem;
 }
+
+/* M63: a PDF that is the author's accepted manuscript. Its page numbers differ from the journal's. */
+.evidence-manuscript {
+  padding: 0 0.3rem;
+  border-radius: 0.2rem;
+  background: var(--line);
+  color: var(--ink);
+}
+
+/* M63: Get PDFs. One row per paper without a PDF, with the way the browser can get it. */
+.get-pdfs-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.get-pdfs-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.get-pdfs-study {
+  display: grid;
+  min-width: 0;
+}
+
+.get-pdfs-study small {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.get-pdfs-list button,
+.get-pdfs-added {
+  flex: none;
+}
+
+.get-pdfs-reason {
+  max-width: 16rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.get-pdfs-unsure {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.4rem;
+  background: var(--line);
+}
+
+.get-pdfs-file p {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.get-pdfs-file .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

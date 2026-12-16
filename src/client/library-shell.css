@@ -908,3 +908,13 @@ label.paper-row-title {
   gap: 0.4rem;
   margin-top: 0.75rem;
 }
+
+/* M63: the reader says when the PDF is the author's accepted manuscript. */
+.paper-manuscript {
+  overflow: hidden;
+  margin: 0.1rem 0 0;
+  color: var(--ink);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { serviceSettingsSchema, type ServiceSettings } from "../shared/library";
+import { libraryLinkSettingSchema } from "../shared/pdf-inbox";
 import { useAccount } from "./account";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 
@@ -81,6 +82,56 @@ export function CrossrefContact() {
         <div className="form-actions">
           <button type="submit" className="primary-action" disabled={save.isPending || !value.trim() || value.trim() === email}>{save.isPending ? "Saving…" : "Save email"}</button>
           {source === "saved" && <button type="button" className="text-action danger" disabled={save.isPending} onClick={() => store(null)}>Remove email</button>}
+        </div>
+      </form>
+      {save.isError && <p role="alert" className="reading-error">{save.error.message}</p>}
+      {message && <p role="status" className="reading-status">{message}</p>}
+    </section>
+  );
+}
+
+export const libraryLinkKey = ["library-link"];
+const libraryLinkResult = libraryLinkSettingSchema;
+
+export function useLibraryLink() {
+  return useQuery({ queryKey: libraryLinkKey, queryFn: ({ signal }) => libraryRequest("/api/settings/library-link", libraryLinkResult, { signal }), retry: false });
+}
+
+/** The library's proxy link (M63). Get PDFs opens paid papers through it in the browser; Reader never fetches through it. */
+export function LibraryLink() {
+  const queryClient = useQueryClient();
+  const link = useLibraryLink();
+  const [typed, setTyped] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const save = useMutation({
+    mutationFn: (prefix: string | null) => libraryRequest("/api/settings/library-link", libraryLinkResult, libraryJson("PUT", { prefix })),
+    onSuccess: (saved) => queryClient.setQueryData(libraryLinkKey, saved),
+  });
+  if (!link.data) return link.isError ? <p role="alert" className="reading-error">{link.error.message}</p> : null;
+  const { prefix } = link.data;
+  const value = typed ?? prefix ?? "";
+  const store = (next: string | null) => save.mutate(next, {
+    onSuccess: () => { setTyped(null); setMessage(next ? "Saved. Get PDFs can open paid papers through your library." : "Link removed."); },
+  });
+  return (
+    <section className="ai-settings-card" aria-labelledby="library-link-title">
+      <div className="settings-title">
+        <h2 id="library-link-title">Your library</h2>
+        <span className="status-label" data-status={prefix ? "done" : "queued"}>{prefix ? "Ready" : "Optional"}</span>
+      </div>
+      <form className="connection-form" onSubmit={(event) => { event.preventDefault(); if (value.trim() && !save.isPending) store(value.trim()); }}>
+        <label className="form-field">
+          Library link
+          <input type="url" inputMode="url" autoComplete="off" spellCheck={false} maxLength={500} value={value} disabled={save.isPending}
+            aria-describedby="library-link-help" placeholder="https://proxy.example.edu/login?url="
+            onChange={(event) => { setTyped(event.target.value); setMessage(""); save.reset(); }} />
+        </label>
+        <p id="library-link-help" className="help-text">For papers that aren’t free, Get PDFs opens the journal’s page through your library, so your library sign-in gives you the PDF.
+          Paste the start of your library’s off-campus link, which ends before the article’s address. Your library’s website calls it a proxy or EZproxy link.
+          Reader only opens it in your browser.</p>
+        <div className="form-actions">
+          <button type="submit" className="primary-action" disabled={save.isPending || !value.trim() || value.trim() === prefix}>{save.isPending ? "Saving…" : "Save link"}</button>
+          {prefix && <button type="button" className="text-action danger" disabled={save.isPending} onClick={() => store(null)}>Remove link</button>}
         </div>
       </form>
       {save.isError && <p role="alert" className="reading-error">{save.error.message}</p>}

@@ -62,6 +62,8 @@ export const evidenceRowSchema = z.object({
   hasFile: z.boolean(),
   /** Where to get the paper free, by the Papers tab's rule, or null. */
   freeCopyUrl: z.string().nullable(),
+  /** The PDF is the author's accepted manuscript (M63), so its page numbers differ from the journal's. */
+  acceptedManuscript: z.boolean().optional(),
   /** The paper's AI access, which attaching a PDF keeps unless the reader changes it. */
   aiPolicy: aiPolicySchema,
 });

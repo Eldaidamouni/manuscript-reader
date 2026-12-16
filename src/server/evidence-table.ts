@@ -67,7 +67,7 @@ function tableRows(
       blocked: summaryBlocked(paper, provider) ?? unavailable,
       // Measured on real papers: about 2.1 characters per token. A read is priced at the configured output.
       costMicros: provider ? costMicros(provider, Math.ceil(characters / 2.1) + 1000, expectedOutputTokens) : null,
-      reading: reading(fields), readsAbstract: fromAbstract, hasFile: !!paper.fileSha256, freeCopyUrl: freeCopy(paper), aiPolicy: paper.aiPolicy,
+      reading: reading(fields), readsAbstract: fromAbstract, hasFile: !!paper.fileSha256, freeCopyUrl: freeCopy(paper), acceptedManuscript: !!paper.acceptedManuscript, aiPolicy: paper.aiPolicy,
     }
   })
 }

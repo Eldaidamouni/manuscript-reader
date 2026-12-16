@@ -15,6 +15,7 @@ import { aiSettingsKey } from "./aiRequest";
 import Dialog from "./Dialog";
 import { readView, rowsToFill, saveView, valuesToConfirm } from "./evidenceView";
 import { libraryJson, libraryRequest } from "./libraryRequest";
+import { GetPdfs } from "./GetPdfs";
 import { formatCost } from "./money";
 import { navigate } from "./navigation";
 import SummaryField, { usePaperSummary, without } from "./SummaryField";
@@ -308,8 +309,9 @@ function LeftOut({ projectId }: { projectId: string }) {
 }
 
 /** What Claude has read of the project's papers, with a way to read the rest that have text. */
-function Coverage({ coverage, rows, columns, busy, read }: {
+function Coverage({ coverage, rows, columns, busy, read, getPdfs }: {
   coverage: EvidenceCoverage; rows: EvidenceRow[]; columns: SummaryFieldKey[]; busy: boolean; read: (rows: EvidenceRow[]) => void;
+  getPdfs: () => void;
 }) {
   const { total, read: done, withoutPdf, withAbstract, freeCopy, scanned, toRead } = coverage;
   // Only papers the fill dialog will read: Claude may read them now, and they have a blank cell it may fill in the columns shown.
@@ -327,6 +329,7 @@ function Coverage({ coverage, rows, columns, busy, read }: {
       <span>Claude has read {done} of {papersText(total)}.</span>
       {withoutPdf > 0 && <span> {have(withoutPdf)} no PDF{options.length ? `: ${options.join(", and ")}` : ""}.</span>}
       {scanned > 0 && <span> {have(scanned)} no searchable text.</span>}
+      {withoutPdf > 0 && <button type="button" className="text-action" onClick={getPdfs}>Get PDFs</button>}
       {unread.length > 0 && (
         <button type="button" className="text-action" disabled={busy} onClick={() => read(unread)}>
           Read {papersText(unread.length)}{cost === null ? "" : ` (about ${formatCost(cost)})`}
@@ -346,6 +349,7 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
   const [filling, setFilling] = useState<Filling | null>(null);
   // Remove Claude's unchecked values: of the whole table (no ids) or of one paper.
   const [clearing, setClearing] = useState<{ paperIds?: string[] } | null>(null);
+  const [getting, setGetting] = useState(false);
   const [showRemoved, setShowRemoved] = useState(false);
   // A file dropped beside a row's Add PDF attaches nothing; the table says where to drop it.
   const [missedDrop, setMissedDrop] = useState(false);
@@ -424,7 +428,8 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
         setMissedDrop(true);
       }}>
       {coverage.data && coverage.data.total > 0 && (
-        <Coverage coverage={coverage.data} rows={rows} columns={columns} busy={!!progress.data?.running} read={(unread) => setFilling({ rows: unread })} />
+        <Coverage coverage={coverage.data} rows={rows} columns={columns} busy={!!progress.data?.running} read={(unread) => setFilling({ rows: unread })}
+          getPdfs={() => setGetting(true)} />
       )}
       {rows.length > 0 && (
         <AcrossPapers projectId={projectId} canOpen={(paperId) => rows.some((row) => row.paperId === paperId)}
@@ -498,6 +503,9 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
                     {row.title !== row.study && <small>{row.title}</small>}
                     <div className="evidence-row-reading">
                       <span data-reading={row.reading ?? "none"}>{readingLabels[row.reading ?? "none"]}</span>
+                      {row.hasFile && row.acceptedManuscript && (
+                        <span className="evidence-manuscript" title="Its page numbers differ from the journal’s.">Accepted manuscript</span>
+                      )}
                       {!row.hasFile && <AddPdfButton paper={{ id: row.paperId, aiPolicy: row.aiPolicy }} label={row.study} />}
                       {!row.hasFile && row.freeCopyUrl && <a href={row.freeCopyUrl} target="_blank" rel="noreferrer">Open free copy</a>}
                     </div>
@@ -529,6 +537,7 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
       )}
       {open && <CellDialog key={`${open.row.paperId}:${open.column}`} cell={open} close={() => setOpen(null)} next={next ? () => setOpen(next) : null} />}
       {clearing && <ClearDialog projectId={projectId} paperIds={clearing.paperIds} close={() => setClearing(null)} />}
+      {getting && <GetPdfs rows={rows.filter(({ hasFile }) => !hasFile)} close={() => setGetting(false)} />}
       {filling && <FillDialog projectId={projectId} filling={filling} columns={columns} close={() => setFilling(null)}
         started={(started) => {
           // Show the fill as running at once. A read that ends before the next poll would otherwise look like the last fill,

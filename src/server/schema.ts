@@ -57,6 +57,8 @@ export const papers = sqliteTable('papers', {
   issue: text(),
   pages: text(),
   journalAbbrev: text('journal_abbrev'),
+  // M63: the PDF is the author's accepted manuscript, so its page numbers differ from the journal's.
+  acceptedManuscript: integer('accepted_manuscript', { mode: 'boolean' }).notNull().default(false),
 })
 
 export const pages = sqliteTable('pages', {

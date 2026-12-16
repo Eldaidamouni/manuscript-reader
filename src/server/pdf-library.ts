@@ -79,7 +79,7 @@ export async function importPaperPdf(
 
   const meta = await extractPdf(bytes, filename).catch(() => null)
   // A manuscript draft cites other papers' DOIs and does not have its own.
-  if (meta && options.word) Object.assign(meta, { title: options.word.title.slice(0, 1000), authors: [], doi: null, year: null, hasTextLayer: meta.extractedPages.some(({ text }) => text.trim()) })
+  if (meta && options.word) Object.assign(meta, { title: options.word.title.slice(0, 1000), authors: [], doi: null, year: null, acceptedManuscript: false, hasTextLayer: meta.extractedPages.some(({ text }) => text.trim()) })
   if (!meta) throw new ReaderError(422, 'Could not open the PDF. Check that it is readable and has no password.')
   if (target?.doi && meta.doi && normalizeDoi(target.doi) !== normalizeDoi(meta.doi)) {
     throw new ReaderError(409, 'The PDF DOI differs from the DOI of this paper.')
@@ -116,6 +116,7 @@ export async function importPaperPdf(
         fileSha256: sha,
         hasTextLayer: metadata.hasTextLayer,
         pageCount: metadata.pageCount,
+        acceptedManuscript: metadata.acceptedManuscript,
         aiPolicy: options.aiPolicy ?? attachment.aiPolicy,
         updatedAt: now,
       }).where(and(eq(papers.id, id), isNull(papers.fileSha256), isNull(papers.deletedAt))).run()

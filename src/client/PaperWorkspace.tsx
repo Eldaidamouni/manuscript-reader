@@ -206,6 +206,9 @@ export default function PaperWorkspace({ paperId, openChat, openPage, openWords,
                 {[paper.authors[0] && (paper.authors.length > 1 ? `${paper.authors[0]} and others` : paper.authors[0]),
                   paper.journal, paper.year, paper.doi && `DOI ${paper.doi}`, ...paper.tags].filter(Boolean).join(" · ")}
               </p>
+              {paper.acceptedManuscript && (
+                <p className="paper-manuscript">Accepted manuscript: its page numbers differ from the journal’s.</p>
+              )}
             </div>
             {paper.pmid && (
               <button type="button" className="secondary-action" onClick={() => similar.mutate()} disabled={similar.isPending}>

@@ -53,6 +53,8 @@ export const paperSchema = z.object({
   pages: z.string().nullable(),
   /** The journal's abbreviation, as AMA and Vancouver print it ("J Am Heart Assoc"). */
   journalAbbrev: z.string().nullable(),
+  /** The PDF is the author's accepted manuscript (M63): its page numbers differ from the journal's. */
+  acceptedManuscript: z.boolean().optional(),
 });
 
 export const readingPositionSchema = z.object({ position: z.number().min(1).max(100_000) }).strict();
