@@ -28,12 +28,16 @@ export const defaultDownloadsFolder = () => process.env.READER_DOWNLOADS_DIR?.tr
 const deniedFolder = 'Reader can’t open your Downloads folder. Allow it in System Settings › Privacy & Security › Files and Folders, then open Get PDFs again.'
 /** A dialog left open but no longer asking is closed after this long, so Reader never keeps looking on its own. */
 const idleLimit = 10 * 60 * 1000
+/** How often Reader looks in Downloads by itself while Get PDFs is open (M66). */
+const lookEvery = 1500
 
 type Look = { size: number; modified: number; done: boolean }
 type Unsure = { id: string; fileName: string; title: string | null; expected: string | null; bytes: Buffer }
 type Session = {
   token: string | null; startedAt: number; lastAsked: number; waiting: Set<string>; expected: string | null
   looks: Map<string, Look>; attached: string[]; unsure: Map<string, Unsure>; problem: string | null
+  /** The look in progress, so the server's own looks and the window's checks take turns. */
+  looking: Promise<void> | null
 }
 
 const jsonBody = <Schema extends z.ZodType>(schema: Schema) => validator('json', (value, context) => {
@@ -44,6 +48,13 @@ const jsonBody = <Schema extends z.ZodType>(schema: Schema) => validator('json',
 export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirectory: string, options: PdfInboxOptions = {}) {
   const folder = options.downloadsFolder ?? defaultDownloadsFolder()
   let session: Session | null = null
+  // Reader looks by itself while a session is open (M66): when the browser covers Reader's window, macOS slows the
+  // window's timers, so its checks alone could leave a downloaded PDF waiting for minutes.
+  let timer: ReturnType<typeof setInterval> | null = null
+  const stopLooking = () => {
+    if (timer) clearInterval(timer)
+    timer = null
+  }
 
   const label = (paperId: string) => {
     const paper = findPaper(db, paperId)
@@ -98,8 +109,14 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
     current.unsure.set(id, { id, fileName, title: meta.title, expected: current.expected, bytes })
   }
 
-  /** Look in the folder once. A file is read only after two looks find the same size and time, so a download in progress is left alone. */
-  async function look(current: Session) {
+  /** Look in the folder once, or join the look already in progress. */
+  function look(current: Session) {
+    current.looking ??= lookNow(current).finally(() => { current.looking = null })
+    return current.looking
+  }
+
+  /** A file is read only after two looks find the same size and time, so a download in progress is left alone. */
+  async function lookNow(current: Session) {
     let names: string[]
     try {
       names = await readdir(folder)
@@ -124,10 +141,17 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
     }
   }
 
-  function active() {
+  /** The open session, unless the window stopped asking long ago. */
+  function current() {
     if (session && Date.now() - session.lastAsked > idleLimit) session = null
-    if (session) session.lastAsked = Date.now()
+    if (!session) stopLooking()
     return session
+  }
+
+  function active() {
+    const open = current()
+    if (open) open.lastAsked = Date.now()
+    return open
   }
 
   app.post('/api/pdf-inbox/start', bodyLimit({ maxSize: 64 * 1024 }), jsonBody(pdfInboxStartSchema), async (context) => {
@@ -137,7 +161,14 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
       const paper = findPaper(db, paperId)
       return !!paper && !paper.fileSha256
     }))
-    session = { token: token ?? null, startedAt: now, lastAsked: now, waiting, expected: null, looks: new Map(), attached: [], unsure: new Map(), problem: null }
+    session = { token: token ?? null, startedAt: now, lastAsked: now, waiting, expected: null, looks: new Map(), attached: [], unsure: new Map(), problem: null, looking: null }
+    stopLooking()
+    timer = setInterval(() => {
+      const open = current()
+      if (open) void look(open).catch(() => undefined)
+    }, lookEvery)
+    // The server process must not stay alive for this alone.
+    timer.unref?.()
     await look(session)
     return context.json(state())
   })
@@ -172,7 +203,10 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
 
   app.post('/api/pdf-inbox/stop', bodyLimit({ maxSize: 1024 }), jsonBody(pdfInboxStopSchema), (context) => {
     const { token } = context.req.valid('json')
-    if (!token || session?.token === token) session = null
+    if (!token || session?.token === token) {
+      session = null
+      stopLooking()
+    }
     return context.json(state())
   })
 

@@ -129,6 +129,21 @@ it('skips a second copy of a PDF already added, even when the publisher stamped 
   expect(fileOf(db, beta)).toBeNull()
 }))
 
+it('looks in Downloads by itself while Get PDFs is open, so a window the browser covers still gets its PDFs (M66)', () => withInbox(async ({ db, downloads, call, reference }) => {
+  const alpha = await reference('10.5555/alpha.1', 'Alpha cohort study')
+  await call('POST', '/api/pdf-inbox/start', { paperIds: [alpha] })
+  await writeFile(join(downloads, 'alpha.pdf'), textPdf(['Alpha cohort study', 'doi:10.5555/alpha.1']))
+  // No /check from the window: macOS slows the timers of a covered window, so the server must not wait for it.
+  await expect.poll(() => fileOf(db, alpha), { timeout: 8_000, interval: 250 }).not.toBeNull()
+
+  // After Stop it looks no more.
+  const beta = await reference('10.5555/beta.2', 'Beta trial of a new drug')
+  await call('POST', '/api/pdf-inbox/stop', {})
+  await writeFile(join(downloads, 'beta.pdf'), textPdf(['Beta trial of a new drug', 'doi:10.5555/beta.2']))
+  await new Promise((done) => setTimeout(done, 4_000))
+  expect(fileOf(db, beta)).toBeNull()
+}), 20_000)
+
 it('says how to allow Reader to read the Downloads folder when it cannot', () => withInbox(async ({ call, reference }) => {
   const alpha = await reference('10.5555/alpha.1', 'Alpha cohort study')
   const state = pdfInboxStateSchema.parse(await (await call('POST', '/api/pdf-inbox/start', { paperIds: [alpha] })).json())
