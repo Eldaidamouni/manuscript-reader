@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Ellipsis, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod";
 import {
   evidenceColumns, evidenceCoverageSchema, evidenceKeys, evidenceProgressSchema, evidenceRemoveCountSchema, evidenceRowSchema, evidenceSorts,
@@ -232,13 +233,19 @@ function useLeaveOut(projectId: string) {
 function RowMenu({ row, busy, readAgain, removeValues, leaveOut }: {
   row: EvidenceRow; busy: boolean; readAgain: () => void; removeValues: () => void; leaveOut: () => void;
 }) {
-  // Where the menu opens. It is placed on the page, because the table's scrolling box would cut it off.
-  const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
-  const menu = useRef<HTMLDivElement>(null);
+  // The button that opened the menu. The menu is drawn on the page itself (M64): inside the table's sticky study column,
+  // the study cells of the rows below were drawn over it, and the scrolling box would cut it off.
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(null);
-    const away = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) close(); };
+    if (!anchor) return;
+    const close = () => setAnchor(null);
+    const away = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!list.current?.contains(target) && !button.current?.contains(target)) close();
+    };
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", escape);
@@ -250,25 +257,33 @@ function RowMenu({ row, busy, readAgain, removeValues, leaveOut }: {
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
     };
-  }, [open]);
+  }, [anchor]);
+  // Below the button, or above it when the window has no room below; never past the window's right edge.
+  useLayoutEffect(() => {
+    if (!anchor || !list.current) { setPlace(null); return; }
+    const { width, height } = list.current.getBoundingClientRect();
+    const gap = 4;
+    const below = anchor.bottom + gap;
+    const top = below + height > window.innerHeight - gap && anchor.top - gap - height >= gap ? anchor.top - gap - height : below;
+    setPlace({ top, left: Math.max(gap, Math.min(anchor.left, window.innerWidth - width - gap)) });
+  }, [anchor]);
   const count = unchecked(row);
-  const choose = (action: () => void) => () => { setOpen(null); action(); };
+  const choose = (action: () => void) => () => { setAnchor(null); action(); };
   return (
-    <div className="evidence-row-menu" ref={menu}>
-      <button type="button" className="icon-action" aria-label={`More for ${row.study}`} aria-expanded={!!open}
-        onClick={(event) => {
-          const { bottom, left } = event.currentTarget.getBoundingClientRect();
-          setOpen(open ? null : { top: bottom + 4, left });
-        }}>
+    <div className="evidence-row-menu">
+      <button type="button" ref={button} className="icon-action" aria-label={`More for ${row.study}`} aria-expanded={!!anchor}
+        onClick={(event) => setAnchor(anchor ? null : event.currentTarget.getBoundingClientRect())}>
         <Ellipsis size={16} aria-hidden="true" />
       </button>
-      {open && (
-        <nav aria-label={`Actions for ${row.study}`} style={open}>
+      {anchor && createPortal(
+        <nav ref={list} className="evidence-row-actions" aria-label={`Actions for ${row.study}`}
+          style={place ?? { top: anchor.bottom + 4, left: anchor.left, visibility: "hidden" }}>
           <a href={`/paper/${row.paperId}`}>Check in the paper</a>
           <button type="button" disabled={busy || !!row.blocked} title={row.blocked ?? undefined} onClick={choose(readAgain)}>Read this paper again</button>
           <button type="button" disabled={!count} onClick={choose(removeValues)}>Remove Claude’s unchecked values ({count})</button>
           <button type="button" onClick={choose(leaveOut)}>Leave out of table</button>
-        </nav>
+        </nav>,
+        document.body,
       )}
     </div>
   );

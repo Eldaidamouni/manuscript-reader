@@ -78,3 +78,38 @@ test("Get PDFs opens each paper in the browser and adds the PDFs saved to Downlo
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a LibKey link typed in Settings opens the paper on LibKey by its bare DOI (M64)", async ({ page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "reader-libkey-e2e-"));
+  const downloads = join(dir, "Downloads");
+  await mkdir(downloads);
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(join(dir, "data"), { LLM_PROVIDER: "fake", READER_DOWNLOADS_DIR: downloads });
+    const { url } = reader;
+    const headers = { Origin: url };
+    const zed = paperSchema.parse(await (await page.request.post(url + "/api/references", { headers, data: {
+      title: "A trial of a new drug", authors: ["Ann Zed"], journal: null, year: 2020, doi: "10.5555/zed.1", pmid: null, pmcid: null, abstract: "A short abstract.",
+    } })).json());
+    const project = projectSchema.parse(await (await page.request.post(url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+    await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: [zed.id] } });
+    await page.context().route("https://libkey.io/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>LibKey</p>" }));
+
+    await page.goto(`${url}/settings`);
+    await page.getByRole("textbox", { name: "Library link" }).fill("https://libkey.io/libraries/123/{doi}");
+    await page.getByRole("button", { name: "Save link" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+
+    await page.goto(`${url}/projects/${project.id}?tab=evidence`);
+    await page.getByRole("button", { name: "Get PDFs" }).click();
+    const opening = page.waitForEvent("popup");
+    await page.getByRole("dialog", { name: "Get PDFs" }).getByRole("button", { name: "Open next: Zed 2020" }).click();
+    const popup = await opening;
+    await popup.waitForLoadState();
+    expect(popup.url()).toBe("https://libkey.io/libraries/123/10.5555/zed.1");
+    await popup.close();
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -128,6 +128,7 @@ export function LibraryLink() {
         </label>
         <p id="library-link-help" className="help-text">For papers that aren’t free, Get PDFs opens the journal’s page through your library, so your library sign-in gives you the PDF.
           Paste the start of your library’s off-campus link, which ends before the article’s address. Your library’s website calls it a proxy or EZproxy link.
+          If your library uses LibKey, paste its link instead, such as https://libkey.io/libraries/123/{"{doi}"}, with your library’s number: it often offers the PDF in one click.
           Reader only opens it in your browser.</p>
         <div className="form-actions">
           <button type="submit" className="primary-action" disabled={save.isPending || !value.trim() || value.trim() === prefix}>{save.isPending ? "Saving…" : "Save link"}</button>

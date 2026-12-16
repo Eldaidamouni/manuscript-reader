@@ -1344,3 +1344,31 @@ ul.project-issues {
   background: var(--amber-soft);
   color: var(--red);
 }
+
+/* Find and order a project's papers (M64). */
+.project-papers-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  max-width: 72rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.project-papers-find .search-field {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
+.project-papers-find .search-field input {
+  padding-right: 2.25rem;
+}
+
+.project-papers-find .search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.project-papers-find .search-field .icon-action {
+  position: absolute;
+  right: 0.25rem;
+}

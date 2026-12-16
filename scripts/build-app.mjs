@@ -143,6 +143,8 @@ async function main() {
 
   step(`Packaging for ${architectures.join(" and ")}${!sign ? ", unsigned" : process.env.READER_NOTARIZE === "0" ? ", signed" : ", signed and notarized"}`);
   const environment = { ...process.env };
+  // Apple's timestamp server refuses some of the hundreds of signatures when busy; each one is retried (see the script).
+  if (sign) environment.PATH = `${join(root, "scripts/codesign-retry")}:${environment.PATH}`;
   if (sign && environment.READER_NOTARIZE !== "0") {
     if (!environment.READER_NOTARY_PROFILE) throw new Error("Set READER_NOTARY_PROFILE to the notarization profile's name.");
     environment.APPLE_KEYCHAIN_PROFILE = environment.READER_NOTARY_PROFILE;

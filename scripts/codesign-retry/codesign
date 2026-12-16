@@ -1,0 +1,13 @@
+#!/bin/bash
+# Put first on PATH while signing (scripts/build-app.mjs does). Signing the app asks Apple's timestamp server for a
+# timestamp once per file, hundreds of times in a row, and Apple refuses some of them when busy; one refusal used to
+# fail the whole build. Each refused file is signed again after a short wait. Other errors pass through unchanged.
+for attempt in 1 2 3 4 5 6 7 8; do
+  out=$(/usr/bin/codesign "$@" 2>&1); status=$?
+  if [ $status -eq 0 ]; then [ -n "$out" ] && echo "$out" >&2; exit 0; fi
+  if ! echo "$out" | grep -q -E "timestamp service is not available|A timestamp was expected but was not found"; then break; fi
+  echo "Apple's timestamp server refused; signing again (attempt $attempt)" >&2
+  sleep $((attempt * 5))
+done
+echo "$out" >&2
+exit $status

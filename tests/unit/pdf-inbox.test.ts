@@ -134,3 +134,19 @@ it('opens a paper through the library only with an https link it builds from the
   expect(libraryLink('https://proxy.example.edu/login?url=', '10.5555/alpha.1')).toBe('https://proxy.example.edu/login?url=https://doi.org/10.5555/alpha.1')
   expect(libraryLink('https://go.example.edu/{url}?via=reader', '10.5555/alpha.1')).toBe('https://go.example.edu/https%3A%2F%2Fdoi.org%2F10.5555%2Falpha.1?via=reader')
 }))
+
+it('builds LibKey links from the bare DOI (M64)', () => withInbox(async ({ call }) => {
+  // LibKey answers "Article not found" to a doi.org address, so it gets the DOI itself.
+  expect((await call('PUT', '/api/settings/library-link', { prefix: 'https://libkey.io/libraries/123/{doi}' })).status).toBe(200)
+  expect(await (await call('GET', '/api/settings/library-link')).json()).toEqual({ prefix: 'https://libkey.io/libraries/123/{doi}' })
+  expect((await call('PUT', '/api/settings/library-link', { prefix: 'http://libkey.io/libraries/123/{doi}' })).status).toBe(400)
+
+  expect(libraryLink('https://libkey.io/libraries/123/{doi}', '10.5555/alpha.1')).toBe('https://libkey.io/libraries/123/10.5555/alpha.1')
+  // Pasted without the placeholder, a LibKey link still takes the bare DOI.
+  expect(libraryLink('https://libkey.io/libraries/123/', '10.5555/alpha.1')).toBe('https://libkey.io/libraries/123/10.5555/alpha.1')
+  expect(libraryLink('https://libkey.io/libraries/123', '10.5555/alpha.1')).toBe('https://libkey.io/libraries/123/10.5555/alpha.1')
+  // Characters that would end the path are encoded; the DOI's own slashes stay.
+  expect(libraryLink('https://libkey.io/libraries/123/{doi}', '10.1002/(SICI)1097-0258;2-E#x?y'))
+    .toBe('https://libkey.io/libraries/123/10.1002/(SICI)1097-0258%3B2-E%23x%3Fy')
+  expect(libraryLink('https://go.example.edu/find?id={doi}&src=reader', '10.5555/alpha.1')).toBe('https://go.example.edu/find?id=10.5555/alpha.1&src=reader')
+}))

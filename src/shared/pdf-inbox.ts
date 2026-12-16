@@ -29,12 +29,23 @@ export const pdfInboxIgnoreSchema = z.object({ fileId: z.string().max(100) }).st
 
 /** The start of a library's proxy link, such as https://proxy.example.edu/login?url=. Only https; Reader only opens it in the browser. */
 export const libraryPrefixSchema = z.string().trim().max(500)
-  .refine((value) => { try { return new URL(value.replace("{url}", "x")).protocol === "https:"; } catch { return false; } },
+  .refine((value) => { try { return new URL(value.replace("{url}", "x").replace("{doi}", "x")).protocol === "https:"; } catch { return false; } },
     "Enter your library’s link, starting with https://.");
 export const libraryLinkSettingSchema = z.object({ prefix: libraryPrefixSchema.nullable() }).strict();
 
-/** The paper's DOI page through the library. "{url}" in the link takes the address, encoded; otherwise the address goes at the end. */
+/** The DOI as a piece of a link: each part encoded, its own slashes kept. */
+const doiPath = (doi: string) => doi.split("/").map(encodeURIComponent).join("/").replaceAll("%28", "(").replaceAll("%29", ")");
+const isLibKey = (prefix: string) => { try { return new URL(prefix).hostname === "libkey.io"; } catch { return false; } };
+
+/**
+ * The paper through the library. "{doi}" in the link takes the bare DOI and "{url}" its doi.org address, encoded.
+ * LibKey (M64) needs the bare DOI, so a libkey.io link without a placeholder gets it at the end; any other link gets
+ * the doi.org address at the end.
+ */
 export function libraryLink(prefix: string, doi: string) {
   const target = `https://doi.org/${doi}`;
-  return prefix.includes("{url}") ? prefix.replace("{url}", encodeURIComponent(target)) : prefix + target;
+  if (prefix.includes("{doi}")) return prefix.replace("{doi}", doiPath(doi));
+  if (prefix.includes("{url}")) return prefix.replace("{url}", encodeURIComponent(target));
+  if (isLibKey(prefix)) return `${prefix.replace(/\/+$/, "")}/${doiPath(doi)}`;
+  return prefix + target;
 }

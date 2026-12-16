@@ -574,3 +574,65 @@ test("Fill blank cells reads again the cells Clear table emptied, but not a valu
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a row's menu shows above the rows under it, and opens upward near the bottom of the window (M64)", async ({ page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "reader-evidence-menu-e2e-"));
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(dir, { LLM_PROVIDER: "fake" });
+    const { url } = reader;
+    const headers = { Origin: url };
+    const ids: string[] = [];
+    for (const [index, author] of ["Ann Abe", "Ben Cho", "Cy Dov", "Di Eng", "Ed Fox", "Flo Gin"].entries()) {
+      ids.push(paperSchema.parse(await (await page.request.post(url + "/api/references", { headers, data: {
+        title: `A cohort study of outcomes, part ${index + 1}, with a title long enough to wrap over several lines in the study column`,
+        authors: [author], journal: null, year: 2010 + index, doi: null, pmid: null, pmcid: null, abstract: "A short abstract.",
+      } })).json()).id);
+    }
+    const project = projectSchema.parse(await (await page.request.post(url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+    await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: ids } });
+    await page.goto(`${url}/projects/${project.id}?tab=evidence`);
+    const table = page.getByRole("table");
+    await expect(table.getByRole("rowheader")).toHaveCount(6);
+
+    // Newest first: Gin 2015 is the top row and Abe 2010 the last.
+    // Every item is the topmost thing along its middle: no cell of the rows below covers it.
+    const uncovered = async (name: string) => {
+      const menu = page.getByRole("navigation", { name: `Actions for ${name}` });
+      await expect(menu).toBeVisible();
+      const viewport = page.viewportSize()!;
+      for (const item of await menu.locator("a, button").all()) {
+        const box = (await item.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+        expect(await item.evaluate((element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          // The left end lies over the study column of the rows below, the centre over their other cells.
+          return [left + 6, left + width / 2].every((x) => {
+            const hit = document.elementFromPoint(x, top + height / 2);
+            return !!hit && element.contains(hit);
+          });
+        })).toBe(true);
+      }
+    };
+    await table.getByRole("button", { name: "More for Gin 2015" }).click();
+    await uncovered("Gin 2015");
+    // A click in the menu is not a click away from it.
+    await page.getByRole("navigation", { name: "Actions for Gin 2015" }).click({ position: { x: 4, y: 4 } });
+    await expect(page.getByRole("navigation", { name: "Actions for Gin 2015" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("navigation", { name: "Actions for Gin 2015" })).toHaveCount(0);
+
+    // The last row, scrolled to the bottom of a short window, opens its menu upward.
+    await page.setViewportSize({ width: 1000, height: 600 });
+    const last = table.getByRole("button", { name: "More for Abe 2010" });
+    await last.evaluate((element) => element.scrollIntoView({ block: "end" }));
+    await last.click();
+    await uncovered("Abe 2010");
+    await page.getByRole("button", { name: "Leave out of table" }).click();
+    await expect(table.getByRole("rowheader")).toHaveCount(5);
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

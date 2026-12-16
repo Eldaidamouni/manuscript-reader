@@ -302,7 +302,7 @@
   position: relative;
 }
 
-.evidence-row-menu > nav {
+.evidence-row-actions {
   position: fixed;
   z-index: 20;
   display: grid;
@@ -315,8 +315,8 @@
   font-weight: 400;
 }
 
-.evidence-row-menu > nav > a,
-.evidence-row-menu > nav > button {
+.evidence-row-actions > a,
+.evidence-row-actions > button {
   padding: 0.4rem 0.55rem;
   border: 0;
   border-radius: 0.375rem;
@@ -329,8 +329,8 @@
   cursor: pointer;
 }
 
-.evidence-row-menu > nav > a:hover,
-.evidence-row-menu > nav > button:hover:not(:disabled) {
+.evidence-row-actions > a:hover,
+.evidence-row-actions > button:hover:not(:disabled) {
   background: var(--side);
 }
 

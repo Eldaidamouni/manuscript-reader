@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Sparkles, X } from "lucide-react";
+import { Plus, Search, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { paperSchema } from "../shared/library";
 import type { Paper } from "../shared/library";
@@ -12,6 +12,7 @@ import { readStatusLabels } from "./labels";
 import { fetchReader, libraryJson, libraryRequest } from "./libraryRequest";
 import { rememberList } from "./openedFrom";
 import ProjectFinder from "./ProjectFinder";
+import { findPapers, orderPapers, paperOrders, paperOrderSchema, readPaperOrder, savePaperOrder } from "./projectPapersView";
 
 const maxPapers = 2_000;
 
@@ -175,7 +176,13 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
   const [chosen, setChosen] = useState<{ files: File[]; note: string } | null>(null);
   const [fileError, setFileError] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
-  const listed = onlyMissing && project.papers.some(({ fileSha256 }) => !fileSha256) ? project.papers.filter(({ fileSha256 }) => !fileSha256) : project.papers;
+  // Find and order the project's papers (M64). The order is kept per project in this browser.
+  const [query, setQuery] = useState("");
+  const [order, setOrder] = useState(() => readPaperOrder(project.id));
+  useEffect(() => savePaperOrder(project.id, order), [project.id, order]);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const shown = onlyMissing && project.papers.some(({ fileSha256 }) => !fileSha256) ? project.papers.filter(({ fileSha256 }) => !fileSha256) : project.papers;
+  const listed = orderPapers(findPapers(shown, query), order);
   const [asking, setAsking] = useState<{ paper: Paper; citedCount: number } | null>(null);
   const remove = useMutation({
     mutationFn: ({ paper, confirm }: { paper: Paper; confirm: boolean }) => removePaper(project, paper, confirm),
@@ -210,6 +217,23 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
         <button type="button" className="secondary-action" onClick={() => setAdding(true)}><Plus size={16} aria-hidden="true" />Add from library</button>
         {project.papers.length > 0 && <a className="header-link" href={`/library?projectId=${project.id}`}>Search these in Library</a>}
       </div>
+      {project.papers.length > 0 && (
+        <div className="project-papers-find">
+          <div className="search-field">
+            <Search size={16} aria-hidden="true" />
+            <input ref={searchBox} type="search" aria-label="Find in this project" placeholder="Title, author, journal, or tag" value={query}
+              onChange={(event) => setQuery(event.target.value)} />
+            {query && (
+              <button type="button" className="icon-action" aria-label="Clear search" title="Clear search"
+                onClick={() => { setQuery(""); searchBox.current?.focus(); }}><X size={16} aria-hidden="true" /></button>
+            )}
+          </div>
+          <select aria-label="Order" value={order} onChange={(event) => setOrder(paperOrderSchema.parse(event.target.value))}>
+            {Object.entries(paperOrders).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          </select>
+          {query.trim() && <span role="status" className="help-text">{listed.length} of {shown.length} papers</span>}
+        </div>
+      )}
       {remove.isError && <p role="alert" className="reading-error">{remove.error.message}</p>}
       {project.papers.length === 0 && (
         <div className="empty-state">
@@ -218,6 +242,7 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
         </div>
       )}
       <MissingPdfs project={project} choose={choose} error={fileError} only={onlyMissing} setOnly={setOnlyMissing} />
+      {query.trim() && !listed.length && <p className="help-text">No papers in this project match “{query.trim()}”.</p>}
       <ul className="paper-list" onClickCapture={() => rememberList({ label: project.name, href: `/projects/${project.id}?tab=papers`, papers: listed })}>
         {listed.map((paper) => (
           <li className="paper-row" key={paper.id}>
@@ -246,7 +271,24 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
             Removing “{asking.paper.title}” from the project leaves {asking.citedCount === 1 ? "that citation" : "those citations"} without
             a number, shown as a red “?”. Click the “?” to add the paper back.
           </p>
-          {remove.isError && <p role="alert" className="reading-error">{remove.error.message}</p>}
+          {project.papers.length > 0 && (
+        <div className="project-papers-find">
+          <div className="search-field">
+            <Search size={16} aria-hidden="true" />
+            <input ref={searchBox} type="search" aria-label="Find in this project" placeholder="Title, author, journal, or tag" value={query}
+              onChange={(event) => setQuery(event.target.value)} />
+            {query && (
+              <button type="button" className="icon-action" aria-label="Clear search" title="Clear search"
+                onClick={() => { setQuery(""); searchBox.current?.focus(); }}><X size={16} aria-hidden="true" /></button>
+            )}
+          </div>
+          <select aria-label="Order" value={order} onChange={(event) => setOrder(paperOrderSchema.parse(event.target.value))}>
+            {Object.entries(paperOrders).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          </select>
+          {query.trim() && <span role="status" className="help-text">{listed.length} of {shown.length} papers</span>}
+        </div>
+      )}
+      {remove.isError && <p role="alert" className="reading-error">{remove.error.message}</p>}
           <div className="dialog-actions">
             <button type="button" className="secondary-action" disabled={remove.isPending} onClick={() => setAsking(null)}>Keep</button>
             <button type="button" className="primary-action" disabled={remove.isPending}
