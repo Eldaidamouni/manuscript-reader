@@ -73,7 +73,7 @@ const pageText = [
 ].join('\n\n') + '\n'
 /** The sentence the Write page sends for a cursor at the start of these words, found as the page finds it. */
 const atCursor = (words: string) => sentenceAt(pageText, pageText.indexOf(words))!.text
-const ownTextRefusal = { error: 'This sentence describes your own study. Reader keeps your own results on this computer, so it does not send this sentence to Claude.' }
+const ownTextRefusal = { error: 'This sentence describes your own study, so Reader sends it to Claude only with your permission.', code: 'own-text-consent' }
 
 const pubTypes: Record<string, string[]> = { '22': ['Meta-Analysis', 'Journal Article'], '24': ['Randomized Controlled Trial'], '25': [] }
 const defaultPool = ['21', '22', '23', '24', '25', '26', '27'].map((pmid) => record(pmid, pubTypes[pmid] ? { publicationTypes: pubTypes[pmid] } : {}))

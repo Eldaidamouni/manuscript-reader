@@ -305,3 +305,25 @@ test("Export counts the checks still open, even from another tab, and takes text
     expect((await manuscript(page.request, fixture.api)).markdown).toContain(`It falls faster in diabetes [@${fixture.gammaKey}].`);
   });
 });
+
+test("the Write bar stays inside the page and shows Saved at the narrowest window and wider", async ({ page }) => {
+  await withReader(async (url) => {
+    const { write } = await setUp(page.request, url, "Bar fixture");
+    // 760 is the app window's smallest width; 1440 shows the Notes panel beside the page.
+    for (const width of [760, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(write);
+      const bar = page.locator(".manuscript-bar");
+      await expect(bar.getByRole("button", { name: "History" })).toBeVisible();
+      const box = (await bar.boundingBox())!;
+      for (const control of await bar.locator("button, label, [role=status]").all()) {
+        const inner = (await control.boundingBox())!;
+        expect(inner.x, `${width}px: ${await control.textContent()}`).toBeGreaterThanOrEqual(box.x - 1);
+        expect(inner.x + inner.width, `${width}px: ${await control.textContent()}`).toBeLessThanOrEqual(box.x + box.width + 1);
+      }
+      // "Show citation keys" stays on one line.
+      const keys = (await bar.locator(".manuscript-keys").boundingBox())!;
+      expect(keys.height, `${width}px`).toBeLessThan(30);
+    }
+  });
+});

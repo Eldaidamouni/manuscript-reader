@@ -147,9 +147,15 @@ test("find stronger evidence for a cited sentence: the library first, then PubMe
     await expect(panel).toContainText(ownResult);
     await expect(panel.getByRole("list", { name: "Papers in your library" })).toBeVisible();
     await panel.getByRole("button", { name: "Also search PubMed" }).click();
-    await expect(panel.getByRole("alert")).toHaveText("This sentence describes your own study. Reader keeps your own results on this computer, so it does not send this sentence to Claude.");
+    await expect(panel.getByRole("alert")).toHaveText("This sentence describes your own study, so Reader sends it to Claude only with your permission.");
     await expect(panel.getByRole("textbox", { name: "PubMed search" })).toHaveCount(0);
     expect(await usage()).toBe(calls);
+    // The panel asks in place, with the same words as everywhere else, and goes on after a yes.
+    await expect(panel).toContainText("Claude may read your Methods and Results to help write. They are sent to your AI provider.");
+    await panel.getByRole("button", { name: "Allow and continue" }).click();
+    await expect(panel.getByRole("textbox", { name: "PubMed search" })).toBeVisible();
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+    expect(((await (await request.get(api + "/own-text-consent")).json()) as { allowed: boolean }).allowed).toBe(true);
   } finally {
     await reader?.stop();
     await rm(dir, { recursive: true, force: true });

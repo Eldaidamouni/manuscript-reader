@@ -24,6 +24,7 @@ import { queryPubMed } from './literature-api'
 import { projectSearch, saveSearch } from './literature-store'
 import { verifyRanking } from './project-articles'
 import { ownTextAllowed, providerInUse } from './own-text-api'
+import { ownTextConsentCode } from '../shared/manuscript-assist'
 import { findProject, projectPaperIds } from './project-store'
 import { ReaderError } from './reader-error'
 import { outlineNodes, papers, projects } from './schema'
@@ -214,7 +215,8 @@ export function registerStrongerEvidenceRoutes(
     if (ownTextAllowed(db, projectId, providerInUse(getProvider))) return
     const own = savedSentenceIsOwn(db, projectId, sentence)
     if (own === null) throw new ReaderError(409, 'This sentence is not in the saved page yet. Wait until the page says Saved, then choose Find stronger evidence again.')
-    if (own) throw new ReaderError(403, 'This sentence describes your own study. Reader keeps your own results on this computer, so it does not send this sentence to Claude.')
+    // The code lets the panel ask for the same permission as everywhere else, in place (0.2.1).
+    if (own) throw new ReaderError(403, 'This sentence describes your own study, so Reader sends it to Claude only with your permission.', ownTextConsentCode)
   }
   function provider() {
     try {

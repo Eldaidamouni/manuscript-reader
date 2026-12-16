@@ -289,12 +289,16 @@ ul.project-issues {
   padding-bottom: 1rem;
 }
 
-/* The status keeps its width, so "Saving…" and "Saved" never move the buttons beside it. */
+/*
+ * The status keeps its width, so "Saving…" and "Saved" never move the buttons beside it. When the window is too
+ * narrow for one row the bar wraps onto a second, rather than spilling past the page's left edge (0.2.1).
+ */
 .manuscript-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
 }
 
 .manuscript-status {
@@ -408,6 +412,7 @@ ul.project-issues {
   gap: 0.35rem;
   color: var(--muted);
   font-size: 0.8125rem;
+  white-space: nowrap;
 }
 
 .citation-popover {

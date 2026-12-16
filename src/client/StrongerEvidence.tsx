@@ -5,7 +5,10 @@ import { literatureSearchSchema, type LiteratureSearch } from "../shared/literat
 import { projectDetailsSchema, type ProjectDetails } from "../shared/projects";
 import { evidenceQuerySchema, libraryCandidatesSchema, maxStronger, strongerPool, studyDesign, type LibraryCandidate } from "../shared/stronger-evidence";
 import type { CitedSentence } from "./citedSentence";
-import { libraryJson, libraryRequest } from "./libraryRequest";
+import { ownTextConsentCode } from "../shared/manuscript-assist";
+import { libraryJson, libraryRequest, ReaderRequestError } from "./libraryRequest";
+import { useOwnTextConsent } from "./OwnTextConsent";
+import { consentQuestion } from "./ownTextWording";
 import { chipLabel, citationSpans } from "./manuscriptMarks";
 import { MatchText, shortLead } from "./paperMatches";
 import { showToast } from "./toasts";
@@ -148,6 +151,17 @@ function PubMedResults({ project, search, members, onAdded }: {
   );
 }
 
+/** The one permission question, asked where the request was refused; a yes sends the request again. */
+function AllowAndContinue({ question, pending, failed, allow }: { question: string; pending: boolean; failed: Error | null; allow: () => void }) {
+  return (
+    <div className="own-text-question">
+      <p>{question}</p>
+      <button type="button" className="primary-action" disabled={pending} onClick={allow}>Allow and continue</button>
+      {failed && <p role="alert" className="reading-error">{failed.message}</p>}
+    </div>
+  );
+}
+
 function PubMedPart({ project, claim, members, onAdded, saved }: {
   project: ProjectDetails;
   claim: CitedSentence;
@@ -174,6 +188,9 @@ function PubMedPart({ project, claim, members, onAdded, saved }: {
     pubMedParts.set(kept, { query: pubMedParts.get(kept)?.query ?? search.query, search });
   };
   const claimBody = { sentence: claim.sentence, sourcePaperIds: claim.sourcePaperIds };
+  // A sentence about the owner's study goes only with their permission: the panel asks in place and then goes on.
+  const { consent, answer } = useOwnTextConsent(project.id);
+  const needsConsent = (error: Error | null) => error instanceof ReaderRequestError && error.code === ownTextConsentCode;
   // The server judges the sentence on the saved page (rule 14), so what was typed a moment ago is saved first.
   const ready = async () => {
     if (!(await saved())) throw new Error("Your latest changes are not saved yet, so nothing was sent. See the message above the page.");
@@ -200,9 +217,14 @@ function PubMedPart({ project, claim, members, onAdded, saved }: {
       <>
         <p className="help-text">Claude writes a PubMed search from this sentence’s words. Your numbers and citations are left out.</p>
         {write.isError && <p className="reading-error" role="alert">{write.error.message}</p>}
-        <button type="button" className="secondary-action" disabled={write.isPending} onClick={() => write.mutate()}>
-          {write.isPending ? "Writing the search…" : "Also search PubMed"}
-        </button>
+        {needsConsent(write.error) ? (
+          <AllowAndContinue question={consentQuestion(consent.data?.provider)} pending={answer.isPending} failed={answer.error}
+            allow={() => answer.mutate(true, { onSuccess: () => write.mutate() })} />
+        ) : (
+          <button type="button" className="secondary-action" disabled={write.isPending} onClick={() => write.mutate()}>
+            {write.isPending ? "Writing the search…" : "Also search PubMed"}
+          </button>
+        )}
       </>
     );
   }
@@ -215,6 +237,10 @@ function PubMedPart({ project, claim, members, onAdded, saved }: {
       </label>
       <p className="help-text">PubMed receives exactly this search. Claude then reads up to {strongerPool} abstracts and keeps at most {maxStronger} studies stronger than the current source.</p>
       {search.isError && <p className="reading-error" role="alert">{search.error.message}</p>}
+      {needsConsent(search.error) && (
+        <AllowAndContinue question={consentQuestion(consent.data?.provider)} pending={answer.isPending} failed={answer.error}
+          allow={() => answer.mutate(true, { onSuccess: () => search.mutate(query.trim()) })} />
+      )}
       <button type="button" className="primary-action" disabled={!query.trim() || search.isPending} onClick={() => search.mutate(query.trim())}>
         {search.isPending ? "Searching…" : "Search PubMed"}
       </button>
