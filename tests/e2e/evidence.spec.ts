@@ -103,7 +103,7 @@ test("fill a project's evidence table, confirm a value with its quote, keep colu
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Fill blank cells" }).click();
     await expect(dialog).toContainText("Claude will read 1 paper");
-    await expect(dialog).toContainText("Replaces Claude’s earlier unchecked values. Checked and removed values stay.");
+    await expect(dialog).toContainText("Replaces Claude’s earlier unchecked values, and those Clear table removed. Checked values stay, and so do values you removed one at a time.");
     await dialog.getByText("1 paper will be skipped").click();
     await expect(dialog.getByRole("listitem")).toContainText("This paper has no searchable text for AI.");
     await dialog.getByRole("button", { name: "Read 1 paper" }).click();
@@ -122,7 +122,7 @@ test("fill a project's evidence table, confirm a value with its quote, keep colu
     await table.getByRole("button", { name: "More for Hu et al. 2024" }).click();
     await page.getByRole("button", { name: "Read this paper again" }).click();
     await expect(dialog).toContainText("Claude will read 1 paper for all columns, including those not shown.");
-    await expect(dialog).toContainText("Replaces Claude’s earlier unchecked values. Checked and removed values stay.");
+    await expect(dialog).toContainText("Replaces Claude’s earlier unchecked values, and those Clear table removed. Checked values stay, and so do values you removed one at a time.");
     const again = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/evidence/fill" && response.request().method() === "POST");
     await dialog.getByRole("button", { name: "Read 1 paper" }).click();
     expect((await again).status()).toBe(202);
@@ -288,6 +288,7 @@ test("remove a value and restore it, clear the table but keep checked values, an
     // Clear table asks first, with the count. Cancel changes nothing; Remove keeps the checked value.
     await page.getByRole("button", { name: "Clear table…" }).click();
     await expect(dialog).toContainText("Remove 1 value Claude suggested for 1 paper? Values you checked stay.");
+    await expect(dialog).toContainText("or have Claude read their cells again with Fill blank cells.");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(design).toContainText("Retrospective cohort");
     // Clear table removes Claude's values in every field, shown or not. With Design hidden, the switch still counts the
@@ -519,6 +520,55 @@ test("across these papers: each paper in one line, a comparison Reader has check
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(panel.getByRole("list", { name: "They agree" })).toHaveCount(0);
     await expect(panel.getByRole("button", { name: /^Compare papers/ })).toBeVisible();
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Fill blank cells reads again the cells Clear table emptied, but not a value removed from its own cell", async ({ page }) => {
+  test.setTimeout(60_000);
+  const dir = await mkdtemp(join(tmpdir(), "reader-evidence-refill-e2e-"));
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(dir, { LLM_PROVIDER: "fake" });
+    const { url } = reader;
+    const headers = { Origin: url };
+    const paper = await importPaperFixture(page.request, url);
+    const project = projectSchema.parse(await (await page.request.post(url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+    await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: [paper.id] } });
+    expect((await page.request.post(`${url}/api/papers/${paper.id}/summary/suggest`, { headers })).ok()).toBe(true);
+
+    await page.goto(`${url}/projects/${project.id}?tab=evidence`);
+    const table = page.getByRole("table");
+    const dialog = page.getByRole("dialog");
+    // Only Design is shown, so it alone decides what is blank.
+    await page.getByText("Columns", { exact: true }).click();
+    for (const name of ["What it studies", "Sample size", "Exposure", "Outcome", "Main result"]) {
+      await page.getByRole("checkbox", { name, exact: true }).uncheck();
+    }
+    await page.getByText("Columns", { exact: true }).click();
+    const design = table.getByRole("button", { name: /^Design, Hu et al\. 2024/ });
+    await expect(design).toContainText("Retrospective cohort");
+    const fill = async () => { await page.getByRole("button", { name: "Fill blank cells" }).click(); };
+
+    await page.getByRole("button", { name: "Clear table…" }).click();
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(table.getByRole("button", { name: "Design, Hu et al. 2024, blank" })).toBeVisible();
+    await fill();
+    await expect(dialog).toContainText("Claude will read 1 paper");
+    await dialog.getByRole("button", { name: "Read 1 paper" }).click();
+    await expect(page.getByText("Finished reading 1 paper.")).toBeVisible();
+    await expect(design).toContainText("Retrospective cohort");
+    await expect(design).toContainText("Not confirmed");
+    await expect(page.getByRole("checkbox", { name: /^Show removed/ })).toHaveCount(0);
+
+    // Removed from its own cell, the value stays removed.
+    await design.click();
+    await dialog.getByRole("button", { name: "Remove Study design" }).click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await fill();
+    await expect(dialog).toContainText("There are no blank cells to fill in these columns.");
   } finally {
     await reader?.stop();
     await rm(dir, { recursive: true, force: true });

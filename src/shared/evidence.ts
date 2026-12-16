@@ -45,8 +45,10 @@ export const evidenceRowSchema = z.object({
     /** "abstract" when Claude read the value from the abstract only. */
     source: z.enum(["pdf", "abstract"]).optional(),
   })),
-  /** Fields whose value was removed. They are not blank: Claude does not fill them again. */
+  /** Fields whose value was removed. Show removed counts them all. */
   removed: z.array(fieldKeySchema),
+  /** The removed fields that Clear table emptied: blank for the next read. A value removed from its own cell is not blank. */
+  cleared: z.array(fieldKeySchema),
   /** How many projects the paper is in. Its values are the paper's own, so they are shared by all of them. */
   projectCount: z.number().int(),
   /** Why Claude cannot read this paper, or null when it can. */

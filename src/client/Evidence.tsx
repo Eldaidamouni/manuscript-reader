@@ -92,7 +92,7 @@ function FillDialog({ projectId, filling: { rows, again = false }, columns, clos
                   : `${abstracts} of them ${abstracts === 1 ? "has" : "have"} no PDF with searchable text, so Claude reads ${abstracts === 1 ? "its abstract" : "their abstracts"}.`}{" "}
                 An abstract gives fewer columns, and each value is marked “From the abstract”.</p>
             )}
-            <p className="help-text">Replaces Claude’s earlier unchecked values. Checked and removed values stay.
+            <p className="help-text">Replaces Claude’s earlier unchecked values, and those Clear table removed. Checked values stay, and so do values you removed one at a time.
               New values are suggestions: click one to check it against its quotes and confirm it.</p>
           </>
         ) : <p>{skipped.length ? "Claude can’t read any of the papers with blank cells." : "There are no blank cells to fill in these columns."}</p>}
@@ -199,7 +199,7 @@ function ClearDialog({ projectId, paperIds, close }: { projectId: string; paperI
           <>
             <p>Remove {valuesText(values)} Claude suggested for {papersText(papers)}? Values you checked stay.</p>
             <p className="help-text">These values belong to each paper, so they also leave its Summary tab and any other project.
-              You can bring them back with Show removed. Values in columns that are not shown are removed too; show those columns to see them.</p>
+              You can bring them back with Show removed, or have Claude read their cells again with Fill blank cells. Values in columns that are not shown are removed too; show those columns to see them.</p>
           </>
         ) : <p>There are no unchecked values to remove.</p>)}
         {remove.isError && <p role="alert" className="reading-error">{remove.error.message}</p>}

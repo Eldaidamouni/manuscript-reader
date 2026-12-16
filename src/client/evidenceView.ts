@@ -32,9 +32,12 @@ export const valuesToConfirm = (rows: EvidenceRow[], columns: SummaryFieldKey[])
 
 const fromAbstract: readonly SummaryFieldKey[] = abstractKeys;
 
-/** A blank cell the next read can fill. An abstract is read only for what an abstract can answer. A removed value is not blank. */
-const blankCell = ({ cells, removed, readsAbstract }: EvidenceRow, key: SummaryFieldKey) =>
-  !cells[key] && !removed.includes(key) && (!readsAbstract || fromAbstract.includes(key));
+/**
+ * A blank cell the next read can fill. An abstract is read only for what an abstract can answer. A value removed from its
+ * own cell is not blank; one Clear table emptied is, even while Show removed shows it.
+ */
+const blankCell = ({ cells, removed, cleared, readsAbstract }: EvidenceRow, key: SummaryFieldKey) =>
+  (cleared.includes(key) || (!cells[key] && !removed.includes(key))) && (!readsAbstract || fromAbstract.includes(key));
 
 /**
  * The papers Claude would read to fill the blank cells in these columns, and those it must skip.

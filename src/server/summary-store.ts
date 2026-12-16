@@ -60,10 +60,16 @@ export function replaceSummaryFields(db: ReaderDatabase, paperId: string, fields
   db.update(paperSummaries).set({ fields }).where(eq(paperSummaries.paperId, paperId)).run();
 }
 
-/** A removed value, kept as it was so that Restore gives it back exactly. */
-function removed(field: SummaryField): SummaryField {
-  return { ...field, status: "dismissed", ...(field.status === "confirmed" ? { removedFrom: "confirmed" as const } : {}) };
+/** A removed value, kept as it was so that Restore gives it back exactly. One removed in bulk is marked, so the next read may replace it. */
+function removed(field: SummaryField, cleared = false): SummaryField {
+  return {
+    ...field, status: "dismissed", ...(field.status === "confirmed" ? { removedFrom: "confirmed" as const } : {}),
+    ...(cleared ? { cleared: true as const } : {}),
+  };
 }
+
+/** A removed value the next read replaces: Claude's suggestion, removed in bulk. */
+export const readAgain = (field: SummaryField | undefined) => field?.status === "dismissed" && !!field.cleared;
 
 export function savePaperSummary(db: ReaderDatabase, paperId: string, pageCount: number, input: SummaryFields): PaperSummary {
   return db.transaction((tx) => {
@@ -90,7 +96,9 @@ export function savePaperSummary(db: ReaderDatabase, paperId: string, pageCount:
         const unchanged = !!saved && field.text === saved.text && field.pageNumber === saved.pageNumber;
         if (saved?.status === "dismissed" && unchanged && !saved.removedFrom) {
           // Restore Claude's suggestion exactly as it was, with its quotes and warning.
-          fields[key] = { ...saved, status: "ai_suggested" };
+          const suggestion: SummaryField = { ...saved, status: "ai_suggested" };
+          delete suggestion.cleared;
+          fields[key] = suggestion;
           continue;
         }
         if (saved?.status !== "ai_suggested" || !unchanged) {
@@ -146,14 +154,17 @@ export function dismissSuggestions(db: ReaderDatabase, paperIds: string[]) {
     const now = new Date();
     for (const { paperId, fields, keys } of found) {
       const next = { ...fields };
-      for (const key of keys) next[key] = removed(fields[key]!);
+      for (const key of keys) next[key] = removed(fields[key]!, true);
       tx.update(paperSummaries).set({ fields: next, updatedAt: now }).where(eq(paperSummaries.paperId, paperId)).run();
     }
     return counted(found);
   }, { behavior: "immediate" });
 }
 
-/** Replace earlier suggestions for the requested fields. Confirmed and removed fields never change. */
+/**
+ * Replace earlier suggestions for the requested fields. Confirmed values and values removed from their own cell never change;
+ * a value removed in bulk is replaced by a new suggestion, and kept when Claude gives none.
+ */
 export function saveSummarySuggestions(
   db: ReaderDatabase, paperId: string, suggested: SummaryFields, requested: SummaryFieldKey[],
 ): PaperSummary {
@@ -161,6 +172,10 @@ export function saveSummarySuggestions(
     const current = readPaperSummary(tx, paperId);
     const fields = { ...current.fields };
     for (const key of requested) {
+      if (readAgain(fields[key])) {
+        if (suggested[key]?.status === "ai_suggested") fields[key] = suggested[key];
+        continue;
+      }
       // Checked and removed values never change.
       if (fields[key]?.status === "confirmed" || fields[key]?.status === "dismissed") continue;
       if (suggested[key]?.status === "ai_suggested") fields[key] = suggested[key];

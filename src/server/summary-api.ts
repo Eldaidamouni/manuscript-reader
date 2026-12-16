@@ -20,7 +20,7 @@ import { findPaper, readPages } from "./library-store";
 import { parseModelJson } from "./model-text";
 import { ReaderError } from "./reader-error";
 import {
-  dismissSuggestions, listPaperSummaries, readConfirmedSummary, readPaperSummary, replaceSummaryFields, savePaperSummary, saveSummarySuggestions, summaryKeys,
+  dismissSuggestions, listPaperSummaries, readAgain, readConfirmedSummary, readPaperSummary, replaceSummaryFields, savePaperSummary, saveSummarySuggestions, summaryKeys,
 } from "./summary-store";
 import { findNumber, numberSource, statedNumbers, statesNumber, type NumberSource } from "./find-number";
 
@@ -324,8 +324,8 @@ function readSource(db: ReaderDatabase, paper: Paper) {
 }
 
 /**
- * Ask for every field that is not confirmed or removed, so one read gives the whole summary.
- * Claude's earlier unchecked values are replaced; confirmed and removed values never change.
+ * Ask for every field that is not confirmed or removed, so one read gives the whole summary. Values removed in bulk are asked
+ * again. Claude's earlier unchecked values are replaced; confirmed values and values removed from their own cell never change.
  */
 export async function suggestSummary(
   db: ReaderDatabase, getProvider: () => LlmProvider | null, paperId: string, { signal }: { signal?: AbortSignal } = {},
@@ -336,7 +336,7 @@ export async function suggestSummary(
   const current = readPaperSummary(db, value.id);
   // An abstract is asked only what an abstract can answer.
   const missing = (read.pages ? suggestedKeys : fromAbstract)
-    .filter((key) => current.fields[key]?.status !== "confirmed" && current.fields[key]?.status !== "dismissed");
+    .filter((key) => readAgain(current.fields[key]) || (current.fields[key]?.status !== "confirmed" && current.fields[key]?.status !== "dismissed"));
   if (!missing.length) return current;
 
   try {

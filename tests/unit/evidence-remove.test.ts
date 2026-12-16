@@ -311,3 +311,99 @@ it('adds left_out_at without changing a byte of the saved summaries', async () =
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('reads cells cleared from the table again, but never a value removed from one cell (0.2.2)', async () => {
+  // Claude answers only Design, so a cleared cell it does not answer stays as it was.
+  const stream = vi.fn<LlmProvider['stream']>(async function* () {
+    yield { type: 'text', text: JSON.stringify({ fields: { studyDesign: { value: 'Changed design', evidence: [{ quote: sentence, pageNumber: 1 }] } } }) }
+  })
+  await withApp(async ({ db, call, project }) => {
+    const cleared = seed(db, { title: 'Cleared paper', fields: { studyDesign: suggested('Cohort study'), sampleSize: suggested('31 participants') } })
+    const single = seed(db, { title: 'Single paper', fields: { studyDesign: suggested('Cohort study'), sampleSize: suggested('31 participants') } })
+    const id = await project([cleared, single])
+    expect((await call('PUT', `/api/papers/${single}/summary`, put({ text: 'Cohort study', status: 'dismissed', pageNumber: 1 }))).status).toBe(200)
+    expect(await (await call('POST', `/api/projects/${id}/evidence/remove`, { paperIds: [cleared] })).json()).toEqual({ values: 2, papers: 1 })
+
+    // Both removals stay removed and can be shown, but only the cleared cells are blank for the next read.
+    const rows = async (removed = false) => evidenceRowSchema.array()
+      .parse(await (await call('GET', `/api/evidence?projectId=${id}${removed ? '&removed=1' : ''}`)).json())
+    const byTitle = (list: Awaited<ReturnType<typeof rows>>, title: string) => list.find((row) => row.title === title)!
+    const table = await rows()
+    expect(byTitle(table, 'Cleared paper')).toMatchObject({ removed: ['studyDesign', 'sampleSize'], cleared: ['studyDesign', 'sampleSize'] })
+    expect(byTitle(table, 'Single paper')).toMatchObject({ removed: ['studyDesign'], cleared: [] })
+    for (const list of [table, await rows(true)]) {
+      expect(rowsToFill(list, ['studyDesign', 'sampleSize']).readable.map(({ title }) => title)).toEqual(['Cleared paper'])
+    }
+
+    // Fill blank cells and Read again both read through here.
+    const read = async (paperId: string) => paperSummarySchema.parse(await (await call('POST', `/api/papers/${paperId}/summary/suggest`)).json()).fields
+    const fresh = await read(cleared)
+    expect(fresh.studyDesign).toEqual({ text: 'Changed design', status: 'ai_suggested', pageNumber: 1, evidence: [{ quote: sentence, pageNumber: 1 }] })
+    expect(fresh.sampleSize).toMatchObject({ text: '31 participants', status: 'dismissed', cleared: true })
+    expect(stream.mock.calls[0][0].prompt.split('\n').find((line) => line.startsWith('Requested fields:'))).toContain('studyDesign')
+
+    const kept = await read(single)
+    expect(kept.studyDesign).toMatchObject({ text: 'Cohort study', status: 'dismissed' })
+    expect(kept.studyDesign).not.toHaveProperty('cleared')
+    expect(stream.mock.calls[1][0].prompt.split('\n').find((line) => line.startsWith('Requested fields:'))).not.toContain('studyDesign')
+  }, stream)
+})
+
+it('marks values removed in bulk, and Restore gives back the suggestion exactly as it was', () => withApp(async ({ db, call }) => {
+  const id = seed(db, { fields: { studyDesign: suggested('Cohort study', { warning: 'Check before confirming.' }), sampleSize: checked('924 people') } })
+  summaryStore.dismissSuggestions(db, [id])
+  expect(readPaperSummary(db, id).fields).toEqual({
+    studyDesign: { ...suggested('Cohort study', { warning: 'Check before confirming.' }), status: 'dismissed', cleared: true },
+    sampleSize: checked('924 people'),
+  })
+  expect((await call('PUT', `/api/papers/${id}/summary`, put({ text: 'Cohort study', status: 'ai_suggested', pageNumber: 1 }))).status).toBe(200)
+  expect(readPaperSummary(db, id).fields.studyDesign).toEqual(suggested('Cohort study', { warning: 'Check before confirming.' }))
+  // From the Summary tab, one paper at a time, too.
+  const single = await call('DELETE', `/api/papers/${id}/summary/suggestions`)
+  expect(paperSummarySchema.parse(await single.json()).fields.studyDesign).toMatchObject({ status: 'dismissed', cleared: true })
+}))
+
+it('marks values a table clear removed before 0.2.2, and leaves every other summary byte for byte', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reader-m62-migration-'))
+  try {
+    const folder = join(root, 'old-migrations')
+    await cp(migrationsFolder, folder, { recursive: true })
+    const journalPath = join(folder, 'meta/_journal.json')
+    const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { idx: number }[] }
+    journal.entries = journal.entries.filter(({ idx }) => idx <= 21)
+    await writeFile(journalPath, JSON.stringify(journal))
+    const directory = join(root, 'data')
+    await mkdir(directory)
+    const old = new Database(join(directory, 'library.sqlite'))
+    migrate(drizzle(old), { migrationsFolder: folder })
+    const removedAll = '{"studyDesign":{"text":"Cohort","status":"dismissed","pageNumber":1,"evidence":[{"quote":"cohort","pageNumber":1}]},"sampleSize":{"text":"924","status":"confirmed","pageNumber":null},"effect":{"text":"HR 2","status":"dismissed","pageNumber":null,"removedFrom":"confirmed"}}'
+    // One suggestion removed by hand while another is still unchecked: no clear did this.
+    const removedOne = '{"studyDesign":{"text":"Cohort","status":"dismissed","pageNumber":1},"sampleSize":{"text":"924","status":"ai_suggested","pageNumber":1}}'
+    const broken = '{"studyDesign":'
+    const rows = [removedAll, removedOne, broken].map((fields, index) => {
+      const paperId = ulid()
+      old.prepare('INSERT INTO papers (id,title,authors,read_status,ai_policy,has_text_layer,page_count,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(paperId, `Old paper ${index}`, '[]', 'queued', 'cloud_ok', 1, 1, 1, 1)
+      old.prepare('INSERT INTO paper_summaries (id,paper_id,fields,created_at,updated_at) VALUES (?,?,?,?,?)').run(ulid(), paperId, fields, 1, 1)
+      return paperId
+    })
+    old.close()
+
+    const current = openDatabase(directory)
+    try {
+      const raw = (paperId: string) => (current.db.$client.prepare('SELECT fields, updated_at FROM paper_summaries WHERE paper_id = ?').get(paperId))
+      expect(readPaperSummary(current.db, rows[0]).fields).toEqual({
+        studyDesign: { text: 'Cohort', status: 'dismissed', pageNumber: 1, evidence: [{ quote: 'cohort', pageNumber: 1 }], cleared: true },
+        sampleSize: { text: '924', status: 'confirmed', pageNumber: null },
+        effect: { text: 'HR 2', status: 'dismissed', pageNumber: null, removedFrom: 'confirmed' },
+      })
+      expect(raw(rows[0])).toMatchObject({ updated_at: 1 })
+      expect(raw(rows[1])).toEqual({ fields: removedOne, updated_at: 1 })
+      expect(raw(rows[2])).toEqual({ fields: broken, updated_at: 1 })
+    } finally {
+      current.close()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

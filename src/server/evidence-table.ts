@@ -21,7 +21,7 @@ import { findProject, leftOutPapers, projectCounts, setLeftOut, tablePapers } fr
 import { ReaderError } from './reader-error'
 import { pages } from './schema'
 import { readsAbstract, summaryBlocked, suggestSummary } from './summary-api'
-import { countSuggestions, dismissSuggestions, readPaperSummary } from './summary-store'
+import { countSuggestions, dismissSuggestions, readAgain, readPaperSummary } from './summary-store'
 
 function readRows(db: ReaderDatabase, projectId: string, sort: EvidenceSort) {
   // Papers left out of the table stay in the project, but not in its table, its fill or its export.
@@ -45,10 +45,12 @@ function tableRows(
     const { fields } = readPaperSummary(db, paper.id)
     const cells: EvidenceRow['cells'] = {}
     const removed: SummaryFieldKey[] = []
+    const cleared: SummaryFieldKey[] = []
     for (const key of evidenceKeys) {
       const field = fields[key]
       if (!field || field.status === 'empty' || !field.text.trim()) continue
       if (field.status === 'dismissed') removed.push(key)
+      if (readAgain(field)) cleared.push(key)
       if (field.status === 'dismissed' && !showRemoved) continue
       cells[key] = {
         text: field.text, status: field.status, ...(field.warning ? { warning: field.warning } : {}), ...(field.brief ? { brief: field.brief } : {}),
@@ -60,7 +62,7 @@ function tableRows(
     const characters = fromAbstract ? paper.abstract?.length ?? 0 : lengths.get(paper.id) ?? 0
     const { expectedOutputTokens } = claudeConfig.tasks[fromAbstract ? 'paper_summary_abstract' : 'paper_summary']
     return {
-      paperId: paper.id, study, title: paper.title, journal: paper.journal, year: paper.year, doi: paper.doi, cells, fields, removed,
+      paperId: paper.id, study, title: paper.title, journal: paper.journal, year: paper.year, doi: paper.doi, cells, fields, removed, cleared,
       projectCount: counts.get(paper.id) ?? 0,
       blocked: summaryBlocked(paper, provider) ?? unavailable,
       // Measured on real papers: about 2.1 characters per token. A read is priced at the configured output.
@@ -72,7 +74,7 @@ function tableRows(
 
 /**
  * Claude has read the paper: a value is its suggestion, or was confirmed with quotes it found. A value typed by hand does not count.
- * A removed suggestion still counts, so clearing the table does not offer to read the same papers again.
+ * A removed suggestion still counts, so clearing the table leaves the paper read. Fill blank cells offers its cleared cells again.
  */
 const byClaude = (field: SummaryFields[keyof SummaryFields] & object) =>
   field.status === 'ai_suggested' || (field.status === 'confirmed' && !!field.evidence?.length)

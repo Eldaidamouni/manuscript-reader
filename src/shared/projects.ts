@@ -39,6 +39,11 @@ export const summaryFieldSchema = z.object({
   warning: z.string().max(1_000).optional(),
   /** A removed value that the reader had checked, so Restore gives it back checked. Only the server writes it. */
   removedFrom: z.literal("confirmed").optional(),
+  /**
+   * A suggestion removed in bulk, by Clear table or Remove Claude's unchecked values (0.2.2). Its cell is blank for the next
+   * read, which replaces it. A suggestion removed from its own cell has no mark and is never read again. Only the server writes it.
+   */
+  cleared: z.literal(true).optional(),
   /** Claude's short form of the value, for a table cell. Every number in it is in the value. Only the server writes it. */
   brief: z.string().max(summaryBriefLimit).optional(),
   /** What Claude read for the value: the PDF, or only the abstract. Only the server writes it. */
