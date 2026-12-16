@@ -10,9 +10,11 @@ const inboxKey = ["pdf-inbox"];
 const post = (path: string, body: object = {}) => libraryRequest(path, pdfInboxStateSchema, libraryJson("POST", body));
 
 type Source = { kind: "free" | "library"; url: string } | { kind: "none"; reason: string };
+/** A paper without a PDF, from the evidence table or a project's Papers tab (M66). */
+export type WantedPaper = Pick<EvidenceRow, "paperId" | "study" | "title" | "doi" | "freeCopyUrl">;
 
 /** Where the browser can get this paper's PDF: its free copy, else through the library by DOI. */
-function sourceOf(row: EvidenceRow, prefix: string | null): Source {
+function sourceOf(row: WantedPaper, prefix: string | null): Source {
   if (row.freeCopyUrl) return { kind: "free", url: row.freeCopyUrl };
   if (row.doi && prefix) return { kind: "library", url: libraryLink(prefix, row.doi) };
   if (!row.doi) return { kind: "none", reason: "No DOI to look it up. Use Add PDF in the table." };
@@ -23,20 +25,29 @@ function sourceOf(row: EvidenceRow, prefix: string | null): Source {
  * Get PDFs (M63): the owner's browser downloads each PDF, one paper per click, and Reader adds the PDFs that arrive in
  * Downloads while this is open. A PDF attaches by itself only when its DOI matches; any other is shown for the owner to decide.
  */
-export function GetPdfs({ rows, close }: { rows: EvidenceRow[]; close: () => void }) {
+export function GetPdfs({ rows, close, first }: {
+  rows: WantedPaper[]; close: () => void;
+  /** A paper the owner just opened in the browser from its own link, so Get PDFs counts it as opened (M66). */
+  first?: string;
+}) {
   const queryClient = useQueryClient();
   const link = useLibraryLink();
   const prefix = link.data?.prefix ?? null;
   // The papers without a PDF when the dialog opened, in the table's order.
   const [papers] = useState(rows);
-  const [opened, setOpened] = useState<string[]>([]);
+  const [opened, setOpened] = useState<string[]>(first ? [first] : []);
   const [choices, setChoices] = useState<Record<string, string>>({});
   const start = useMutation({
     mutationFn: (token: string) => post("/api/pdf-inbox/start", { paperIds: papers.map(({ paperId }) => paperId), token }),
   });
   useEffect(() => {
     const token = crypto.randomUUID();
-    start.mutate(token, { onSuccess: (state) => queryClient.setQueryData(inboxKey, state) });
+    start.mutate(token, {
+      onSuccess: (state) => {
+        queryClient.setQueryData(inboxKey, state);
+        if (first) void post("/api/pdf-inbox/expect", { paperId: first }).then((next) => queryClient.setQueryData(inboxKey, next)).catch(() => undefined);
+      },
+    });
     // Reader stops looking in Downloads when the dialog closes. The token keeps a remount from stopping the newer session.
     return () => { void post("/api/pdf-inbox/stop", { token }).catch(() => undefined); };
   }, []);
@@ -56,14 +67,14 @@ export function GetPdfs({ rows, close }: { rows: EvidenceRow[]; close: () => voi
   useEffect(() => {
     if (attachedIds.length === attachedCount.current) return;
     attachedCount.current = attachedIds.length;
-    void queryClient.invalidateQueries({ queryKey: ["evidence"] });
+    for (const name of ["evidence", "project", "papers", "paper"]) void queryClient.invalidateQueries({ queryKey: [name] });
   }, [attachedIds.length, queryClient]);
 
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body: object }) => post(path, body),
     onSuccess: (next) => queryClient.setQueryData(inboxKey, next),
   });
-  const open = (row: EvidenceRow, url: string) => {
+  const open = (row: WantedPaper, url: string) => {
     window.open(url, "_blank", "noopener,noreferrer");
     setOpened((list) => list.includes(row.paperId) ? list : [...list, row.paperId]);
     act.mutate({ path: "/api/pdf-inbox/expect", body: { paperId: row.paperId } });

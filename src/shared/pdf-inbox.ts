@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Paper } from "./library";
 
 /**
  * Get PDFs (M63): what Reader has found in the Downloads folder since the dialog opened.
@@ -49,3 +50,7 @@ export function libraryLink(prefix: string, doi: string) {
   if (isLibKey(prefix)) return `${prefix.replace(/\/+$/, "")}/${doiPath(doi)}`;
   return prefix + target;
 }
+
+/** Where a person can get a paper's free copy: its free PDF, then PubMed Central, then a free page (M49, shared since M66). */
+export const freeCopyUrl = ({ openAccess, pmcid }: Pick<Paper, "openAccess" | "pmcid">) => openAccess?.pdf && openAccess.url ? openAccess.url
+  : pmcid ? `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/` : openAccess?.free && openAccess.url ? openAccess.url : null;

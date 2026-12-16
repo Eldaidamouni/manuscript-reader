@@ -162,3 +162,59 @@ test("the paper menu and the Add button name the same waiting paper, after the l
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("the Papers tab gets PDFs the same way: its button and its links open Get PDFs, which adds what the browser downloads (M66)", async ({ page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "reader-papers-get-pdfs-e2e-"));
+  const downloads = join(dir, "Downloads");
+  await mkdir(downloads);
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(join(dir, "data"), { LLM_PROVIDER: "fake", READER_DOWNLOADS_DIR: downloads });
+    const { url } = reader;
+    const headers = { Origin: url };
+    const reference = async (title: string, author: string, year: number, doi: string, pmcid: string | null) => paperSchema.parse(await (await page.request.post(url + "/api/references", { headers, data: {
+      title, authors: [author], journal: null, year, doi, pmid: null, pmcid, abstract: "A short abstract.",
+    } })).json());
+    const zed = await reference("A trial of a new drug", "Ann Zed", 2020, "10.5555/zed.1", "PMC1234567");
+    const lee = await reference("A cohort of older adults", "Mia Lee", 2018, "10.5555/lee.3", null);
+    const project = projectSchema.parse(await (await page.request.post(url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+    await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: [zed.id, lee.id] } });
+    expect((await page.request.put(url + "/api/settings/library-link", { headers, data: { prefix: "https://proxy.example.edu/login?url=" } })).ok()).toBe(true);
+    await page.context().route("https://pmc.ncbi.nlm.nih.gov/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>PMC</p>" }));
+    await page.context().route("https://proxy.example.edu/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>Library</p>" }));
+    await page.goto(`${url}/projects/${project.id}?tab=papers`);
+    const box = page.getByRole("region", { name: "Missing PDFs" });
+    await expect(box).toContainText("2 papers need a PDF.");
+    await expect(box).toContainText("Get PDFs opens each one in your browser and adds the PDFs you download.");
+    const dialog = page.getByRole("dialog", { name: "Get PDFs" });
+
+    // A paper's own link opens it in the browser and opens Get PDFs, which adds the PDF the browser saves.
+    const opening = page.waitForEvent("popup");
+    await page.getByRole("link", { name: "Get the PDF of A trial of a new drug: Free in PubMed Central" }).click();
+    const popup = await opening;
+    expect(popup.url()).toBe("https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/");
+    await popup.close();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Open free copy: Zed 2020" })).toHaveText("Open again");
+    await writeFile(join(downloads, "zed.pdf"), textPdf(["A trial of a new drug", "doi:10.5555/zed.1"]));
+    await expect(dialog.getByRole("status")).toHaveText("Added 1 of 2.");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(box).toContainText("1 paper needs a PDF.");
+    await expect(page.getByRole("listitem").filter({ hasText: "A trial of a new drug" })).not.toContainText("No PDF");
+
+    // The box's button opens the same window for the rest, through the library.
+    await box.getByRole("button", { name: "Get PDFs" }).click();
+    const next = page.waitForEvent("popup");
+    await dialog.getByRole("button", { name: "Open next: Lee 2018" }).click();
+    const library = await next;
+    expect(library.url()).toBe("https://proxy.example.edu/login?url=https://doi.org/10.5555/lee.3");
+    await library.close();
+    await writeFile(join(downloads, "lee.pdf"), textPdf(["A cohort of older adults", "doi:10.5555/lee.3"]));
+    await expect(dialog.getByRole("status")).toHaveText("Added 1 of 1.");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(box).toHaveCount(0);
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

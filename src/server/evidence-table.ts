@@ -10,6 +10,7 @@ import {
 } from '../shared/evidence'
 import type { Paper } from '../shared/library'
 import { studyLabel } from '../shared/passages'
+import { freeCopyUrl } from '../shared/pdf-inbox'
 import type { SummaryFields, SummaryFieldKey } from '../shared/projects'
 import { getConfiguredProvider, LlmConfigurationError, type LlmProvider } from './adapters/llm'
 import { startAnswer, stopAnswer } from './ai-jobs'
@@ -67,7 +68,7 @@ function tableRows(
       blocked: summaryBlocked(paper, provider) ?? unavailable,
       // Measured on real papers: about 2.1 characters per token. A read is priced at the configured output.
       costMicros: provider ? costMicros(provider, Math.ceil(characters / 2.1) + 1000, expectedOutputTokens) : null,
-      reading: reading(fields), readsAbstract: fromAbstract, hasFile: !!paper.fileSha256, freeCopyUrl: freeCopy(paper), acceptedManuscript: !!paper.acceptedManuscript, aiPolicy: paper.aiPolicy,
+      reading: reading(fields), readsAbstract: fromAbstract, hasFile: !!paper.fileSha256, freeCopyUrl: freeCopyUrl(paper), acceptedManuscript: !!paper.acceptedManuscript, aiPolicy: paper.aiPolicy,
     }
   })
 }
@@ -90,8 +91,6 @@ function reading(fields: SummaryFields) {
 const freeToRead = (paper: Paper) => !!(paper.openAccess?.free || paper.pmcid)
 
 /** Where to get the paper free, by the Papers tab's order: the free PDF, PubMed Central, then a free page. */
-const freeCopy = ({ openAccess, pmcid }: Paper) => openAccess?.pdf && openAccess.url ? openAccess.url
-  : pmcid ? `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/` : openAccess?.free && openAccess.url ? openAccess.url : null
 
 function coverage(db: ReaderDatabase, projectId: string) {
   const papers = tablePapers(db, projectId)

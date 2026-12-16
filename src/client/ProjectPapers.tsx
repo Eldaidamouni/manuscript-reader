@@ -12,6 +12,9 @@ import { readStatusLabels } from "./labels";
 import { fetchReader, libraryJson, libraryRequest } from "./libraryRequest";
 import { rememberList } from "./openedFrom";
 import ProjectFinder from "./ProjectFinder";
+import { GetPdfs, type WantedPaper } from "./GetPdfs";
+import { freeCopyUrl } from "../shared/pdf-inbox";
+import { studyLabel } from "../shared/passages";
 import { findPapers, orderPapers, paperOrders, paperOrderSchema, readPaperOrder, savePaperOrder } from "./projectPapersView";
 
 const maxPapers = 2_000;
@@ -108,18 +111,20 @@ function AddPapers({ project, onSave, close }: { project: ProjectDetails; onSave
 }
 
 /** The best place to get a paper by hand: the free file, then a free page, then the publisher. */
-function PdfLink({ paper: { title, pmcid, doi, pmid, openAccess } }: { paper: ProjectDetails["papers"][number] }) {
+function PdfLink({ paper: { title, pmcid, doi, pmid, openAccess }, onOpen }: { paper: ProjectDetails["papers"][number]; onOpen: () => void }) {
   const [href, label] = openAccess?.pdf && openAccess.url ? [openAccess.url, "Open the free PDF"]
     : pmcid ? [`https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/`, "Free in PubMed Central"]
       : openAccess?.free && openAccess.url ? [openAccess.url, "Free on this page"]
         : doi ? [`https://doi.org/${doi}`, openAccess && !openAccess.free ? "Not free: use your library’s access" : "Open at the publisher"]
           : pmid ? [`https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, "Open in PubMed"] : [];
-  return href ? <a className="paper-row-link" target="_blank" rel="noreferrer" aria-label={`Get the PDF of ${title}: ${label}`} href={href}>{label}</a> : null;
+  // The link opens the paper in the browser; Get PDFs opens beside it and adds the PDF the browser saves (M66).
+  return href ? <a className="paper-row-link" target="_blank" rel="noreferrer" aria-label={`Get the PDF of ${title}: ${label}`} href={href} onClick={onOpen}>{label}</a> : null;
 }
 
 /** Progress of free downloads, and a place for PDFs from the publisher. */
-function MissingPdfs({ project, choose, error, only, setOnly }: {
+function MissingPdfs({ project, choose, error, only, setOnly, getPdfs }: {
   project: ProjectDetails; choose: (files: FileList | null) => void; error: string; only: boolean; setOnly: (only: boolean) => void;
+  getPdfs: () => void;
 }) {
   const queryClient = useQueryClient();
   const picker = useRef<HTMLInputElement>(null);
@@ -153,11 +158,12 @@ function MissingPdfs({ project, choose, error, only, setOnly }: {
           <div>
             {running
               ? <p role="status"><strong>Looking for free PDFs, {Math.min(done + 1, total)} of {total}.</strong> {found > 0 && `${found} found so far. `}You can leave this page.</p>
-              : <p><strong>{missing === 1 ? "1 paper needs a PDF." : `${missing} papers need a PDF.`}</strong> {found > 0 && `Reader found ${found} free ${found === 1 ? "copy" : "copies"}. `}{free > 0 && `${free === missing ? (free === 1 ? "It is" : "All are") : `${free} ${free === 1 ? "is" : "are"}`} free to read, but the website lets only a person download the file. `}Use the links below, then drop the files on this page.</p>}
+              : <p><strong>{missing === 1 ? "1 paper needs a PDF." : `${missing} papers need a PDF.`}</strong> {found > 0 && `Reader found ${found} free ${found === 1 ? "copy" : "copies"}. `}{free > 0 && `${free === missing ? (free === 1 ? "It is" : "All are") : `${free} ${free === 1 ? "is" : "are"}`} free to read, but the website lets only a person download the file. `}Get PDFs opens each one in your browser and adds the PDFs you download. For files from elsewhere, drop them on this page.</p>}
           </div>
           {!running && (
             <div className="project-actions">
               {missing < project.papers.length && <label className="missing-only"><input type="checkbox" checked={only} onChange={(event) => setOnly(event.target.checked)} />Show only these</label>}
+              <button type="button" className="primary-action" onClick={getPdfs}>Get PDFs</button>
               <button type="button" className="secondary-action" onClick={() => picker.current?.click()}>Choose files</button>
               {available && <button type="button" className="text-action" disabled={look.isPending} onClick={() => look.mutate()}>{total > 0 ? "Look again for free copies" : "Look for free copies"}</button>}
             </div>
@@ -183,6 +189,15 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
   const searchBox = useRef<HTMLInputElement>(null);
   const shown = onlyMissing && project.papers.some(({ fileSha256 }) => !fileSha256) ? project.papers.filter(({ fileSha256 }) => !fileSha256) : project.papers;
   const listed = orderPapers(findPapers(shown, query), order);
+  // Get PDFs (M66): open from the box's button, or with a paper whose own link was just clicked.
+  const [getting, setGetting] = useState<{ first?: string } | null>(null);
+  const [wanted, setWanted] = useState<WantedPaper[]>([]);
+  const getPdfs = (first?: string) => {
+    setWanted(orderPapers(project.papers.filter(({ fileSha256 }) => !fileSha256), order).map((paper) => ({
+      paperId: paper.id, study: studyLabel(paper), title: paper.title, doi: paper.doi, freeCopyUrl: freeCopyUrl(paper),
+    })));
+    setGetting({ first });
+  };
   const [asking, setAsking] = useState<{ paper: Paper; citedCount: number } | null>(null);
   const remove = useMutation({
     mutationFn: ({ paper, confirm }: { paper: Paper; confirm: boolean }) => removePaper(project, paper, confirm),
@@ -241,7 +256,7 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
           <p>Find articles on PubMed, or add papers you already have. Their summaries then appear in the Evidence table tab, and their notes under Write.</p>
         </div>
       )}
-      <MissingPdfs project={project} choose={choose} error={fileError} only={onlyMissing} setOnly={setOnlyMissing} />
+      <MissingPdfs project={project} choose={choose} error={fileError} only={onlyMissing} setOnly={setOnlyMissing} getPdfs={() => getPdfs()} />
       {query.trim() && !listed.length && <p className="help-text">No papers in this project match “{query.trim()}”.</p>}
       <ul className="paper-list" onClickCapture={() => rememberList({ label: project.name, href: `/projects/${project.id}?tab=papers`, papers: listed })}>
         {listed.map((paper) => (
@@ -252,7 +267,7 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
               {!paper.fileSha256 && (
                 <span className="paper-row-badges">
                   <span className="reading-badge" data-tone="amber">No PDF</span>
-                  <PdfLink paper={paper} />
+                  <PdfLink paper={paper} onOpen={() => { if (!getting) getPdfs(paper.id); }} />
                 </span>
               )}
             </div>
@@ -298,6 +313,7 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
       )}
       {chosen && <ImportFiles files={chosen.files} note={chosen.note} project={project} close={() => setChosen(null)} />}
       {adding && <AddPapers project={project} onSave={onSave} close={() => setAdding(false)} />}
+      {getting && <GetPdfs rows={wanted} first={getting.first} close={() => setGetting(null)} />}
     </section>
   );
 }
