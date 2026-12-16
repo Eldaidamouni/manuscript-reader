@@ -129,48 +129,36 @@ test("notes and unsaved drafts survive leaving and reloading", async ({ page }) 
     })).json());
     const outline = `${url}/api/projects/${project.id}/outline`;
     const section = await (await page.request.post(outline, { headers, data: { parentId: null, title: "Introduction" } })).json() as { id: string };
-    await page.request.post(outline, { headers, data: { parentId: section.id, title: "First point" } });
+    const point = await (await page.request.post(outline, { headers, data: { parentId: section.id, title: "First point" } })).json() as { id: string };
+    // Text typed in the old outline and never saved, as Reader 0.1.x left it in this browser.
+    await page.evaluate(({ key, value }) => localStorage.setItem(key, value), {
+      key: `reader-unsaved:drafts:${project.id}`, value: JSON.stringify({ [point.id]: "An unsaved paragraph" }),
+    });
     await page.goto(`${url}/projects/${project.id}`);
-    await page.getByRole("button", { name: "First point", exact: true }).click();
-    const draft = page.getByRole("textbox", { name: "Draft text" });
-    await expect(draft).toHaveAttribute("contenteditable", "true");
-    await draft.fill("An unsaved paragraph");
+    const editor = page.getByRole("textbox", { name: "Manuscript text" });
+    await expect(editor).toHaveAttribute("contenteditable", "true");
+    const offer = page.getByRole("region", { name: "Unsaved text from the old outline" });
+    await expect(offer).toContainText("First point");
+    await expect(offer).toContainText("An unsaved paragraph");
+    await expect(editor).not.toContainText("An unsaved paragraph");
+    await offer.getByRole("button", { name: "Add to the end of the page" }).click();
+    await expect(offer).toHaveCount(0);
+    await expect(editor).toContainText("An unsaved paragraph");
+    await expect(page.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
+    // The offer is made once.
     await page.reload();
-    await page.getByRole("button", { name: "First point", exact: true }).click();
-    await expect(draft).toHaveText("An unsaved paragraph");
+    await expect(editor).toContainText("An unsaved paragraph");
+    await expect(offer).toHaveCount(0);
 
-    // Another point shows no sign of the problem, so the outline and Export point to the unsaved one.
-    const outlineRegion = page.getByRole("region", { name: "Outline" });
-    await outlineRegion.getByRole("button", { name: "Add section" }).click();
-    await page.getByRole("textbox", { name: "Outline title" }).fill("Methods");
-    await page.getByRole("textbox", { name: "Outline title" }).press("Enter");
-    await expect(page.getByRole("heading", { name: "Methods", level: 2 })).toBeVisible();
-    await expect(outlineRegion.getByRole("img", { name: "Unsaved changes" })).toHaveCount(1);
-    await page.getByRole("button", { name: "Export", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Export draft" })).toBeDisabled();
-    await page.getByRole("dialog").getByRole("button", { name: "First point" }).click();
-    await expect(draft).toHaveText("An unsaved paragraph");
-
-    await page.getByRole("button", { name: "Rename point" }).click();
-    await page.getByRole("textbox", { name: "New title" }).fill("Renamed point");
-    await page.getByRole("button", { name: "Save title" }).click();
-    await expect(page.getByRole("heading", { name: "Renamed point" })).toBeVisible();
-    await expect(draft).toHaveText("An unsaved paragraph");
-    await page.getByRole("button", { name: "Save draft" }).click();
-    await expect(outlineRegion.getByRole("img", { name: "Unsaved changes" })).toHaveCount(0);
-    // The open point is remembered, and sections can be reordered.
-    await outlineRegion.getByRole("button", { name: "Introduction", exact: true }).click();
+    // Typing and leaving at once keeps the text, in the page and after a reload.
+    await editor.locator(".cm-line", { hasText: "An unsaved paragraph" }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Typed before leaving.");
+    await page.getByRole("navigation", { name: "Project", exact: true }).getByRole("link", { name: "Ask AI" }).click();
+    await page.goBack();
+    await expect(editor).toContainText("An unsaved paragraph Typed before leaving.");
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Introduction", level: 2 })).toBeVisible();
-    await outlineRegion.getByRole("button", { name: "Move Introduction down" }).click();
-    await expect(outlineRegion.getByRole("button", { name: "Move Introduction down" })).toBeDisabled();
-    // A section keeps its points safe until they are deleted one by one.
-    await expect(page.getByRole("button", { name: "Delete section" })).toBeDisabled();
-    await outlineRegion.getByRole("button", { name: "Renamed point" }).click();
-    page.once("dialog", (dialog) => { expect(dialog.message()).toContain("Its text is deleted too."); void dialog.accept(); });
-    await page.getByRole("button", { name: "Delete point" }).click();
-    await expect(outlineRegion.getByRole("button", { name: "Renamed point" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Methods", level: 2 })).toBeVisible();
+    await expect(editor).toContainText("An unsaved paragraph Typed before leaving.");
 
     await page.getByRole("button", { name: "Edit project" }).click();
     await page.getByRole("button", { name: "Delete project" }).click();

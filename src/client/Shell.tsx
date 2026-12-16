@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChartColumn, CircleUser, FileText, Folder, House, Library as LibraryIcon, NotebookPen, PanelLeft, Plus, Search, Settings, Table2, Telescope,
+  ChartColumn, CircleUser, FileText, Folder, House, Library as LibraryIcon, NotebookPen, PanelLeft, Plus, Search, Settings, Telescope,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { aiSettingsSchema } from "../shared/ai";
@@ -25,7 +25,6 @@ const pages = [
   { path: "/", label: "Home", icon: House },
   { path: "/library", label: "Library", icon: LibraryIcon },
   { path: "/literature", label: "Find papers", icon: Telescope },
-  { path: "/evidence", label: "Evidence table", icon: Table2 },
   { path: "/projects", label: "Projects", icon: Folder },
   { path: "/notes", label: "Notes", icon: NotebookPen },
   { path: "/usage", label: "Usage", icon: ChartColumn },

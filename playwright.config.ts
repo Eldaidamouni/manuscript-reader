@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices, webkit } from "@playwright/test";
 
-const url = "http://127.0.0.1:4317";
+// READER_TEST_PORT lets two copies of the code run their browser tests at the same time.
+const port = process.env.READER_TEST_PORT || "4317";
+const url = `http://127.0.0.1:${port}`;
 let dataDir = process.env.READER_PLAYWRIGHT_DATA_DIR;
 if (!dataDir) {
   const temporaryDir = mkdtempSync(join(tmpdir(), "reader-playwright-"));
@@ -30,7 +32,7 @@ export default defineConfig({
   projects: webkitAvailable ? [chrome, safari] : [chrome],
   webServer: {
     command: "npm run dev",
-    env: { READER_PORT: "4317", READER_DATA_DIR: dataDir, REFERENCES_PROVIDER: "fake" },
+    env: { READER_PORT: port, READER_DATA_DIR: dataDir, REFERENCES_PROVIDER: "fake" },
     url: `${url}/api/health`,
     reuseExistingServer: false,
   },

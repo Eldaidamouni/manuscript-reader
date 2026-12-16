@@ -34,13 +34,22 @@ export async function restoreDeletedProject(queryClient: QueryClient, id: string
   await refreshLibrary(queryClient);
 }
 
-export async function purgeDeleted(queryClient: QueryClient, kind: "papers" | "projects", id: string) {
-  await send(`/api/deleted/${kind}/${id}`, { method: "DELETE" }, "Reader could not delete this item.");
+/** Thrown when a paper about to be deleted permanently is cited in Write; deleting it then needs `confirm`. */
+export class CitedPaperError extends Error {}
+
+export async function purgeDeleted(queryClient: QueryClient, kind: "papers" | "projects", id: string, confirm = false) {
+  const response = await fetchReader(`/api/deleted/${kind}/${id}${confirm ? "?confirm=true" : ""}`, { method: "DELETE" });
+  if (response.status === 409) {
+    const data: unknown = await response.json().catch(() => undefined);
+    const error = typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : null;
+    throw new CitedPaperError(error ?? "This paper is cited in Write.");
+  }
+  if (!response.ok) throw new Error("Reader could not delete this item.");
   dismissToast(id);
   if (kind === "papers") {
     queryClient.removeQueries({ queryKey: ["paper", id] });
     for (const name of ["notes", "summary", "question"]) writeUnsaved(`${name}:${id}`, null);
-  } else for (const name of ["drafts", "project-question", "project-find"]) writeUnsaved(`${name}:${id}`, null);
+  } else for (const name of ["drafts", "manuscript", "project-question", "project-find"]) writeUnsaved(`${name}:${id}`, null);
   await refreshLibrary(queryClient);
 }
 

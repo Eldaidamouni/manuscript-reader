@@ -1,0 +1,15 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.5555/reader.fixture.beta",
+    "title": ["Beta fixture trial of blood pressure targets"],
+    "container-title": ["Offline Fixture Circulation"],
+    "short-container-title": ["Offline Fixture Circ"],
+    "volume": "143",
+    "issue": "12",
+    "page": "1180-1189",
+    "published": { "date-parts": [[2021, 3, 23]] },
+    "author": [{ "given": "Bob", "family": "Beta" }]
+  }
+}

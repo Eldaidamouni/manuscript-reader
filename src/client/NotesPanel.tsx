@@ -3,6 +3,7 @@ import { Download, Ellipsis, Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ulid } from "ulid";
 import { libraryHighlightSchema, noteSchema } from "../shared/library";
+import DraftOffer, { draftOffers } from "./DraftOffer";
 import type { LibraryHighlight, Note } from "../shared/library";
 import { noteTypeLabels, sectionLabels } from "./labels";
 import { libraryRequest } from "./libraryRequest";
@@ -38,7 +39,11 @@ export default function NotesPanel({ paperId, requestedHighlight, onRequestHandl
     queryFn: ({ signal }) => libraryRequest(`/api/papers/${paperId}/highlights`, libraryHighlightSchema.array(), { signal }),
     retry: false,
   });
-  const { store, notes: unordered, latest, start, openId, problem, notice, partsOf } = useNoteWriting(notes.data ?? noNotes, paperId);
+  // "Draft a paragraph from this note?" once per note written on a paper that is in a project (M57).
+  const [offer, setOffer] = useState<Note | null>(null);
+  const { store, notes: unordered, latest, start, openId, problem, notice, partsOf } = useNoteWriting(notes.data ?? noNotes, paperId, (note) => {
+    if (!draftOffers.offered(note.id)) setOffer(note);
+  });
   const all = unordered
     // Ids grow with time, so a note keeps its place while it is saved, deleted, and brought back.
     .sort((left, right) => (left.pageNumber ?? Number.MAX_SAFE_INTEGER) - (right.pageNumber ?? Number.MAX_SAFE_INTEGER) || (left.id < right.id ? -1 : 1));
@@ -84,6 +89,10 @@ export default function NotesPanel({ paperId, requestedHighlight, onRequestHandl
         </div>
       )}
       {problem && <p role="alert" className="reading-error">{problem}</p>}
+      {offer && offer.id !== openId && (
+        <DraftOffer key={offer.id} note={offer} done={() => setOffer(null)}
+          save={async () => { await store.save(offer.id); return !store.current()[offer.id]; }} />
+      )}
       {notes.isPending && <p role="status">Loading notes…</p>}
       {notes.isError && (
         <p role="alert" className="reading-error">

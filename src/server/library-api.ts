@@ -80,9 +80,11 @@ function notesMarkdown(paper: Paper, notes: Note[], fields: SummaryFields) {
   ].filter(Boolean).join(' · ')
   const summary = summaryKeys.flatMap((key) => {
     const field = fields[key]
-    if (!field || !field.text || field.status === 'empty') return []
+    // A removed value is kept only so it can be restored. It is not part of the paper's notes.
+    if (!field || !field.text || field.status === 'empty' || field.status === 'dismissed') return []
     const details = [
       field.pageNumber ? 'Page ' + field.pageNumber : null,
+      field.source === 'abstract' ? 'From the abstract only' : null,
       field.status === 'ai_suggested' ? 'AI suggestion' : null,
     ].filter(Boolean).join(' · ')
     return ['### ' + summaryFieldLabels[key], details ? '*' + details + '*' : '', field.text].filter(Boolean)

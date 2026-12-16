@@ -85,7 +85,7 @@ test("choose a theme, follow the computer, keep pages white, and dim them", asyn
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.unrouteAll();
 
-    const screens = ["/", "/settings", "/usage", "/notes", "/evidence", "/literature", "/projects", `/projects/${project.id}`,
+    const screens = ["/", "/settings", "/usage", "/notes", "/literature", "/projects", `/projects/${project.id}`,
       `/projects/${project.id}?tab=write`, `/projects/${project.id}?tab=ask`, `/projects/${project.id}?tab=evidence`];
     for (const screen of screens) {
       await page.goto(url + screen);

@@ -6,11 +6,24 @@ import type { LlmProvider } from './adapters/llm'
 import { isLocalProviderUrl } from './adapters/llm'
 
 const rate = { input: z.number().nonnegative(), cacheRead: z.number().nonnegative(), output: z.number().nonnegative() }
+const taskSchema = z.object({
+  maxOutputTokens: z.number().int().positive(),
+  effort: z.literal('low').optional(),
+  expectedOutputTokens: z.number().int().positive(),
+})
 const configSchema = z.object({
   apiBaseUrl: z.url(),
   defaultModel: z.string(),
   checkedOn: z.string(),
   cacheWriteMultiplier: z.number().min(1),
+  /** Limits for each AI task, and the output a read is priced at before it runs. */
+  tasks: z.object({
+    paper_summary: taskSchema,
+    /** A paper without searchable text, read from its abstract. */
+    paper_summary_abstract: taskSchema,
+    /** "Across these papers": the table's values for a project's papers, compared. */
+    project_synthesis: taskSchema,
+  }),
   models: z.array(z.object({
     id: z.string(), name: z.string(), offered: z.boolean(), ...rate,
     longPrompt: z.object({ above: z.number().int().positive(), ...rate }).optional(),

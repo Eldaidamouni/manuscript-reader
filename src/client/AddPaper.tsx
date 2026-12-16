@@ -14,7 +14,7 @@ export const accepted = ".pdf,.docx,.doc,application/pdf,application/vnd.openxml
 const isWord = (file: File) => /\.docx?$/i.test(file.name);
 const isPaper = (file: File) => file.type === "application/pdf" || /\.(pdf|docx?)$/i.test(file.name);
 
-function ImportFile({ file, cancel, paper }: { file: File; cancel: () => void; paper?: Paper }) {
+function ImportFile({ file, cancel, paper }: { file: File; cancel: () => void; paper?: Pick<Paper, "id" | "aiPolicy"> }) {
   const queryClient = useQueryClient();
   const [aiPolicy, setAiPolicy] = useState<AiPolicy>(paper?.aiPolicy ?? "local_only");
   const action = `${paper ? "Attach" : "Import"} ${isWord(file) ? "Word document" : "PDF"}`;
@@ -29,6 +29,8 @@ function ImportFile({ file, cancel, paper }: { file: File; cancel: () => void; p
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ["papers"] });
       queryClient.setQueryData(["paper", saved.id], saved);
+      // A project's evidence table and coverage line show which papers have a PDF.
+      if (paper) void queryClient.invalidateQueries({ queryKey: ["evidence"] });
       cancel();
       void completeNewPaper(queryClient, saved);
       if (!paper) navigate(`/paper/${saved.id}`);
@@ -243,5 +245,35 @@ export function AttachPdf({ paper }: { paper: Paper }) {
       {error && <p role="alert" className="reading-error">{error}</p>}
       {file && <ImportFile file={file} paper={paper} cancel={() => setFile(null)} />}
     </div>
+  );
+}
+
+/**
+ * Add a PDF to one paper from a list: click to choose a file, or drop it on the button.
+ * Only a drop on the button counts, so a near miss never reaches the general import, which would ask for AI access again.
+ */
+export function AddPdfButton({ paper, label }: { paper: Pick<Paper, "id" | "aiPolicy">; label: string }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  function take(candidate: File | undefined) {
+    if (!candidate) return;
+    setError(isPaper(candidate) ? "" : "Choose a PDF or Word file.");
+    if (isPaper(candidate)) setFile(candidate);
+  }
+  return (
+    <>
+      <input hidden type="file" accept={accepted} aria-label={`PDF or Word file for ${label}`} ref={picker} onChange={(event) => {
+        take(event.target.files?.[0]);
+        event.target.value = "";
+      }} />
+      <button type="button" className="text-action" title="Choose a file, or drop it here" onClick={() => picker.current?.click()}
+        onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+        onDrop={(event) => { event.preventDefault(); event.stopPropagation(); take(event.dataTransfer.files[0]); }}>
+        Add PDF
+      </button>
+      {error && <span role="alert" className="reading-error">{error}</span>}
+      {file && <ImportFile file={file} paper={paper} cancel={() => setFile(null)} />}
+    </>
   );
 }

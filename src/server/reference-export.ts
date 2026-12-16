@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
+import { citekeysIn } from "../shared/citations";
 import type { Paper } from "../shared/library";
 import { authorParts } from "../shared/passages";
 import type { ReferenceFormat } from "../shared/references";
 import type { ReaderDatabase } from "./database";
 import { listPapers } from "./library-store";
-import { papers } from "./schema";
+import { draftVersions, manuscriptVersions, outlineNodes, papers, projects } from "./schema";
 
 function foldWord(text: string) {
   return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -21,9 +22,20 @@ function baseCitekey(paper: Paper) {
 export function assignCitekeys(db: ReaderDatabase, paperIds?: string[]): Paper[] {
   const ids = paperIds ? new Set(paperIds) : undefined;
   return db.transaction((tx) => {
-    const occupied = new Set(tx.select({ key: papers.citekey }).from(papers).all().flatMap(({ key }) => key ? [key] : []));
     const active = listPapers(tx, { q: "", tag: "" }).filter((paper) => !ids || ids.has(paper.id));
     active.sort((left, right) => left.id.localeCompare(right.id, "en"));
+    if (active.every((paper) => paper.citekey)) return active;
+    const occupied = new Set(tx.select({ key: papers.citekey }).from(papers).all().flatMap(({ key }) => key ? [key] : []));
+    // A key still cited in any project's text, or in a copy History or Draft versions can bring back, is never
+    // given to another paper, even after its own paper was deleted permanently: the old citations would silently
+    // point at the new one.
+    const texts = [
+      ...tx.select({ text: projects.manuscriptMd }).from(projects).all(),
+      ...tx.select({ text: outlineNodes.draftMd }).from(outlineNodes).all(),
+      ...tx.select({ text: manuscriptVersions.markdown }).from(manuscriptVersions).all(),
+      ...tx.select({ text: draftVersions.draftMd }).from(draftVersions).all(),
+    ];
+    for (const { text } of texts) if (text) for (const key of citekeysIn(text)) occupied.add(key);
     return active.map((paper) => {
       if (paper.citekey) return paper;
       const base = baseCitekey(paper);
@@ -63,7 +75,11 @@ function bibtex(record: Paper & { citekey: string }) {
     ["title", bibtexValue(record.title)],
     ["author", authors],
     ["journal", record.journal && bibtexValue(record.journal)],
+    ["shortjournal", record.journalAbbrev && bibtexValue(record.journalAbbrev)],
     ["year", record.year?.toString()],
+    ["volume", record.volume && bibtexValue(record.volume)],
+    ["number", record.issue && bibtexValue(record.issue)],
+    ["pages", record.pages && bibtexValue(record.pages)],
     ["doi", record.doi && bibtexValue(record.doi)],
     ["pmid", record.pmid && bibtexValue(record.pmid)],
     ["pmcid", record.pmcid && bibtexValue(record.pmcid)],
@@ -84,7 +100,11 @@ function ris(record: Paper & { citekey: string }) {
     ["TI", record.title],
     ...record.authors.map((author) => ["AU", author]),
     ["JO", record.journal],
+    ["J2", record.journalAbbrev],
     ["PY", record.year?.toString()],
+    ["VL", record.volume],
+    ["IS", record.issue],
+    ["SP", record.pages],
     ["DO", record.doi],
     ["AN", record.pmid],
     ["UR", record.pmid && `https://pubmed.ncbi.nlm.nih.gov/${record.pmid}/`],
@@ -103,7 +123,11 @@ function cslJson(record: Paper & { citekey: string }) {
     title: record.title,
     author: record.authors.map(authorParts),
     "container-title": record.journal ?? undefined,
+    "container-title-short": record.journalAbbrev ?? undefined,
     issued: record.year ? { "date-parts": [[record.year]] } : undefined,
+    volume: record.volume ?? undefined,
+    issue: record.issue ?? undefined,
+    page: record.pages ?? undefined,
     DOI: record.doi ?? undefined,
     PMID: record.pmid ?? undefined,
     PMCID: record.pmcid ?? undefined,

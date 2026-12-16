@@ -120,6 +120,41 @@
       "when": 1797400000000,
       "tag": "0016_m44_draft_instructions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797500000000,
+      "tag": "0017_m46_left_out",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797600000000,
+      "tag": "0018_m50_project_syntheses",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797700000000,
+      "tag": "0019_m52_reference_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797800000000,
+      "tag": "0020_m53_manuscript",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797900000000,
+      "tag": "0021_m59_manuscript_plans",
+      "breakpoints": true
     }
   ]
 }

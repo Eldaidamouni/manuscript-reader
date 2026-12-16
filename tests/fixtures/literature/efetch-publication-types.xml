@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD PubMedArticle, 1st January 2025//EN" "https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd">
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">900000000101</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><Year>2022</Year></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture meta-analysis of orthostatic hypotension and mortality</ArticleTitle>
+        <Abstract><AbstractText>Synthetic pooled record for offline verification of publication types. It pooled 14 fictional cohorts.</AbstractText></Abstract>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+        <PublicationTypeList>
+          <PublicationType UI="D016428">Journal Article</PublicationType>
+          <PublicationType UI="D017418">Meta-Analysis</PublicationType>
+          <PublicationType UI="D000078182">Systematic Review</PublicationType>
+          <PublicationType UI="D017418">Meta-Analysis</PublicationType>
+        </PublicationTypeList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">900000000102</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><Year>2021</Year></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture record without publication types</ArticleTitle>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">900000000103</PMID>
+      <Article>
+        <Journal><JournalIssue><PubDate><Year>2020</Year></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ArticleTitle>Offline fixture randomized trial record</ArticleTitle>
+        <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
+        <PublicationTypeList>
+          <PublicationType UI="D016449">Randomized Controlled Trial</PublicationType>
+          <PublicationType UI="D016428">  Journal   Article </PublicationType>
+          <PublicationType UI="D000000"></PublicationType>
+        </PublicationTypeList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+</PubmedArticleSet>

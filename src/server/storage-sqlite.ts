@@ -2,9 +2,8 @@ import Database from 'better-sqlite3'
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 
-import { migrationsFolder } from './database'
+import { migrateDatabase, migrationsFolder } from './database'
 import { ReaderError } from './reader-error'
 
 type Sqlite = Database.Database
@@ -56,19 +55,19 @@ function schemaSignature(sqlite: Sqlite) {
   ).all()
 }
 
+/** The recorded migrations by time, so that a library that applied a skipped migration late matches one that did not. */
 function migrationSignature(sqlite: Sqlite) {
-  return sqlite.prepare('SELECT hash, created_at FROM __drizzle_migrations ORDER BY id').all()
+  return sqlite.prepare('SELECT hash, created_at FROM __drizzle_migrations ORDER BY created_at, hash').all()
 }
 
 /** Bring a staged copy from an earlier Reader version up to the live schema. The archive itself is unchanged. */
-export function upgradeSnapshot(sqlite: Sqlite, path: string) {
+export function upgradeSnapshot(sqlite: Sqlite, path: string, folder = migrationsFolder) {
   const source = new Database(path, { fileMustExist: true })
   try {
-    const live = migrationSignature(sqlite)
-    const archived = migrationSignature(source)
-    if (archived.length && archived.length < live.length &&
-        JSON.stringify(live.slice(0, archived.length)) === JSON.stringify(archived)) {
-      migrate(drizzle(source), { migrationsFolder })
+    const live = new Set(migrationSignature(sqlite).map((row) => JSON.stringify(row)))
+    const archived = migrationSignature(source).map((row) => JSON.stringify(row))
+    if (archived.length && archived.length < live.size && archived.every((row) => live.has(row))) {
+      migrateDatabase(drizzle(source), folder)
     }
   } finally {
     source.close()

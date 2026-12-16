@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { libraryHighlightSchema, noteSchema } from "../../src/shared/library";
-import { outlineNodeSchema, projectSchema } from "../../src/shared/projects";
+import { manuscriptSchema, outlineNodeSchema, projectSchema } from "../../src/shared/projects";
+import { checkRows } from "./check-rows";
 import { startReader } from "./local-server";
 import { importPaperFixture } from "./paper-fixtures";
 
@@ -38,6 +39,7 @@ async function setup(request: APIRequestContext, url: string) {
     return { node, url: api + "/outline/" + node.id };
   }
   return {
+    api,
     page: url + "/projects/" + project.id + "?tab=write",
     prevalence: await point("Discordance prevalence", [onPassage.id]),
     methods: await point("Methods reminder", [reminder.id]),
@@ -45,7 +47,7 @@ async function setup(request: APIRequestContext, url: string) {
   };
 }
 
-test("draft a paragraph from the highlighted passage, and refuse a point with only a reminder", async ({ page }, info) => {
+test("a paragraph drafted in the old outline is in the page under its section, and the outline then closes", async ({ page }, info) => {
   test.setTimeout(60_000);
   const dir = await mkdtemp(join(tmpdir(), "reader-m41-e2e-"));
   let reader: Awaited<ReturnType<typeof startReader>> | undefined;
@@ -54,35 +56,32 @@ test("draft a paragraph from the highlighted passage, and refuse a point with on
     const { url } = reader;
     await page.route("**/*", (route) => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
     const fixture = await setup(page.request, url);
+    // Drafting in the old outline, before Write is opened (Claude drafts in the page from M57).
+    const drafted = await page.request.post(fixture.prevalence.url + "/draft", { data: { expectedVersion: 0 } });
+    expect(drafted.status()).toBe(200);
+    expect(outlineNodeSchema.parse(await drafted.json()).draftMd).toContain("Reported values included 23.4 and 812");
+    const refused = await page.request.post(fixture.methods.url + "/draft", { data: { expectedVersion: 0 } });
+    expect(refused.status()).toBe(422);
+    expect(await refused.json()).toEqual({ error:
+      "Nothing to draft from yet. The evidence on this point states no finding. Write the finding in the note, highlight the passage in the paper and add a note to it, or confirm values on the paper's Summary tab." });
+
     await page.goto(fixture.page);
-
-    await page.getByRole("button", { name: "Discordance prevalence", exact: true }).click();
-    const drafted = page.waitForResponse((response) =>
-      response.request().method() === "POST" && response.url() === fixture.prevalence.url + "/draft");
-    await page.getByRole("button", { name: "Draft paragraph", exact: true }).click();
-    expect((await drafted).status()).toBe(200);
-    const editor = page.getByRole("textbox", { name: "Draft text" });
-    // Since M43 the fake writes in its own words, with the passage's numbers.
+    const editor = page.getByRole("textbox", { name: "Manuscript text" });
+    await expect(editor.locator(".cm-md-heading", { hasText: "Introduction" })).toBeVisible();
     await expect(editor).toContainText("Reported values included 23.4 and 812");
-    await expect(page.getByRole("status").filter({ hasText: "Saved. No problems found." })).toBeVisible();
-    await expect(page.getByText("Check before using")).toHaveCount(0);
-
-    await page.getByRole("button", { name: "Methods reminder", exact: true }).click();
-    const refused = page.waitForResponse((response) =>
-      response.request().method() === "POST" && response.url() === fixture.methods.url + "/draft");
-    await page.getByRole("button", { name: "Draft paragraph", exact: true }).click();
-    expect((await refused).status()).toBe(422);
-    await expect(page.getByRole("alert")).toHaveText(
-      "Nothing to draft from yet. The evidence on this point states no finding. Write the finding in the note, highlight the passage in the paper and add a note to it, or confirm values on the paper's Summary tab.");
-    await expect(editor).toHaveText("");
-    await page.screenshot({ path: info.outputPath("nothing-to-draft.png") });
+    // The point titles are not in the page; History keeps them.
+    await expect(editor).not.toContainText("Discordance prevalence");
+    await expect(page.getByRole("region", { name: "Checks" })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("folded.png") });
+    // Once the page is open, the old outline takes no more changes.
+    expect((await page.request.post(fixture.uncited.url + "/draft", { data: { expectedVersion: 0 } })).status()).toBe(410);
   } finally {
     await reader?.stop();
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("the check list quotes each sentence that needs a citation", async ({ page }, info) => {
+test("the Checks quote each sentence that needs a citation", async ({ page }, info) => {
   test.setTimeout(60_000);
   const dir = await mkdtemp(join(tmpdir(), "reader-m41-e2e-"));
   let reader: Awaited<ReturnType<typeof startReader>> | undefined;
@@ -92,31 +91,31 @@ test("the check list quotes each sentence that needs a citation", async ({ page 
     await page.route("**/*", (route) => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
     const fixture = await setup(page.request, url);
     const invented = ["Discordance was 31.2% in men.", "It was 31.2% in women."];
-    const saved = outlineNodeSchema.parse(await (await page.request.patch(fixture.uncited.url, {
-      data: { draftMd: [...uncited, ...invented].join(" ") },
+    const current = manuscriptSchema.parse(await (await page.request.get(fixture.api + "/manuscript")).json());
+    const saved = manuscriptSchema.parse(await (await page.request.put(fixture.api + "/manuscript", {
+      data: { markdown: `## Introduction\n\n${[...uncited, ...invented].join(" ")}\n`, expectedVersion: current.version },
     })).json());
     expect(saved.issues.map(({ code }) => code)).toEqual([
       "missing-citation", "missing-citation", "missing-citation", "unsupported-number", "missing-citation", "unsupported-number",
     ]);
-    const needsCitation = (sentence: string) => `“${sentence}” This sentence needs an assigned citation.`;
+    const needsCitation = (sentence: string) => `“${sentence}” This sentence needs a citation.`;
+    const noEvidence = " The cited papers' evidence does not contain 31.2.";
 
     for (const width of [1440, 700]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(fixture.page);
-      await page.getByRole("button", { name: "Uncited sentences", exact: true }).click();
-      const issues = page.getByRole("list", { name: "Draft verification issues" }).getByRole("listitem");
-      // The same invented number in two sentences is one warning.
-      await expect(issues).toHaveText([
-        ...uncited.map(needsCitation), needsCitation(invented[0]), "The assigned evidence does not contain 31.2.", needsCitation(invented[1]),
+      // Each sentence once, with all of its warnings.
+      await expect.poll(() => checkRows(page)).toEqual([
+        ...uncited.map(needsCitation), needsCitation(invented[0]) + noEvidence, needsCitation(invented[1]) + noEvidence,
       ]);
-      await page.locator(".project-issues").screenshot({ path: info.outputPath(`check-list-${width}.png`) });
+      await page.locator(".manuscript-checks").screenshot({ path: info.outputPath(`check-list-${width}.png`) });
     }
 
     // The quoted sentence stays readable in the dark theme.
     await page.emulateMedia({ colorScheme: "dark" });
     const sentence = page.locator(".issue-sentence").first();
     await expect.poll(() => sentence.evaluate((element) => getComputedStyle(element).color)).toBe("rgb(231, 233, 238)");
-    await page.locator(".project-issues").screenshot({ path: info.outputPath("check-list-dark.png") });
+    await page.locator(".manuscript-checks").screenshot({ path: info.outputPath("check-list-dark.png") });
   } finally {
     await reader?.stop();
     await rm(dir, { recursive: true, force: true });

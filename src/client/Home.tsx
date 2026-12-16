@@ -1,14 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, FileDown, Folder, Plus, Table2 } from "lucide-react";
+import { ChevronRight, FileDown, Folder, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { evidenceRowSchema } from "../shared/evidence";
+import { useEffect, useRef, type ReactNode } from "react";
 import { papersInProgress, stoppedPage } from "../shared/home";
 import type { Paper } from "../shared/library";
 import { noteEntrySchema } from "../shared/notes";
 import { studyLabel } from "../shared/passages";
 import { projectSchema } from "../shared/projects";
-import { readView, valuesToConfirm } from "./evidenceView";
 import { libraryRequest } from "./libraryRequest";
 import { swatches } from "./MarkerTool";
 import { rememberList } from "./openedFrom";
@@ -48,7 +46,6 @@ function Part({ title, action, children }: { title: string; action?: ReactNode; 
 const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export default function Home() {
-  const [{ columns, sort }] = useState(readView);
   const papers = useQuery(papersQuery(""));
   const notes = useQuery({
     queryKey: ["notes", "all"],
@@ -60,18 +57,11 @@ export default function Home() {
     queryFn: ({ signal }) => libraryRequest("/api/projects", projectSchema.array(), { signal }),
     retry: false,
   });
-  // The same request as on the Evidence table, so both show the same number.
-  const evidence = useQuery({
-    queryKey: ["evidence", `sort=${sort}`],
-    queryFn: ({ signal }) => libraryRequest(`/api/evidence?sort=${sort}`, evidenceRowSchema.array(), { signal }),
-    retry: false,
-  });
   const all = papers.data ?? [];
   const started = papersInProgress(all);
   const reading = (started.length ? started : all.filter(({ fileSha256, readStatus }) => fileSha256 && readStatus !== "done")).slice(0, 3);
-  const toConfirm = valuesToConfirm(evidence.data ?? [], columns).length;
   const withoutPdf = all.filter(({ fileSha256 }) => !fileSha256).length;
-  const failed = [papers, notes, projects, evidence].find(({ isError }) => isError);
+  const failed = [papers, notes, projects].find(({ isError }) => isError);
 
   return (
     <main className="library home">
@@ -122,9 +112,8 @@ export default function Home() {
                 ))}
               </Part>
             )}
-            {(toConfirm > 0 || withoutPdf > 0) && (
+            {withoutPdf > 0 && (
               <Part title="To finish">
-                {toConfirm > 0 && <Line href="/evidence" icon={Table2} title={`${counted(toConfirm, "value", "values")} to confirm`} detail="Evidence table" />}
                 {withoutPdf > 0 && <Line href="/library?status=no-pdf" icon={FileDown} title={`${counted(withoutPdf, "paper", "papers")} without a PDF`} detail="Library" />}
               </Part>
             )}

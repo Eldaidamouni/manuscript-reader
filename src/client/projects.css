@@ -214,21 +214,13 @@
   display: grid;
   min-height: 0;
   flex: 1;
-  grid-template-columns: 16rem minmax(0, 1fr) 19rem;
+  grid-template-columns: minmax(0, 1fr) 19rem;
 }
 
-.project-outline,
 .project-note-tray {
   min-width: 0;
   overflow: auto;
   padding: 1rem;
-}
-
-.project-outline {
-  border-right: 1px solid var(--line);
-}
-
-.project-note-tray {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -236,161 +228,10 @@
   border-left: 1px solid var(--line);
 }
 
-.project-outline h2,
 .project-note-tray h2 {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 650;
-}
-
-.project-outline ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.project-outline > ol {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0.6rem 0;
-}
-
-.outline-row {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  border-radius: 0.375rem;
-}
-
-.outline-row:hover {
-  background: var(--hover);
-}
-
-.outline-row[data-selected="true"] {
-  background: var(--blue-soft);
-}
-
-.outline-title {
-  min-width: 0;
-  flex: 1;
-  padding: 0.35rem 0.5rem;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 0.875rem;
-  line-height: 1.4;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.outline-row[data-section="true"] .outline-title {
-  font-weight: 600;
-}
-
-.outline-row[data-section="false"] .outline-title {
-  padding-left: 1.25rem;
-}
-
-.outline-row[data-selected="true"] .outline-title {
-  color: var(--blue-dark);
-}
-
-.outline-unsaved {
-  width: 0.5rem;
-  height: 0.5rem;
-  flex: none;
-  margin-right: 0.4rem;
-  border-radius: 50%;
-  background: var(--blue);
-}
-
-.export-unsaved {
-  margin-top: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.375rem;
-  background: var(--amber-soft);
-  font-size: 0.875rem;
-}
-
-.export-unsaved p {
-  margin: 0;
-}
-
-.export-unsaved ul {
-  margin: 0.25rem 0 0;
-  padding-left: 1.1rem;
-}
-
-.outline-issues {
-  min-width: 1.25rem;
-  padding: 0 0.35rem;
-  border-radius: 1rem;
-  background: var(--amber-soft);
-  color: var(--amber);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-align: center;
-}
-
-.outline-reorder {
-  display: flex;
-  flex: none;
-  padding-right: 0.2rem;
-}
-
-.outline-reorder button {
-  display: inline-flex;
-  padding: 0.25rem;
-  border: 0;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: var(--blue-dark);
-  cursor: pointer;
-}
-
-.outline-reorder button:hover:not(:disabled) {
-  background: var(--blue-hover);
-}
-
-.outline-reorder button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.outline-add {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.5rem;
-  border: 0;
-  border-radius: 0.375rem;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-
-.outline-add:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.project-outline li li .outline-add {
-  margin-left: 0.75rem;
-}
-
-.outline-form input {
-  width: 100%;
-  font-size: 0.875rem;
-}
-
-.project-outline li li .outline-form {
-  padding-left: 1.25rem;
-}
-
-.project-outline > .secondary-action {
-  margin-top: 0.75rem;
 }
 
 .project-editor {
@@ -405,139 +246,6 @@
 .project-editor > * {
   width: min(48rem, 100%);
   margin-inline: auto;
-}
-
-.node-heading {
-  flex: none;
-}
-
-.node-heading > div,
-.node-heading > form {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.node-heading > form {
-  gap: 0.5rem;
-}
-
-.node-heading input {
-  flex: 1;
-}
-
-.node-heading h2 {
-  min-width: 0;
-  margin: 0 0.25rem 0 0;
-  font-size: 1.125rem;
-  font-weight: 650;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.draft-editor {
-  display: flex;
-  min-height: 0;
-  flex: 1 0 auto;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding-top: 0.75rem;
-}
-
-.draft-editor > form {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.draft-editor .markdown-field {
-  display: flex;
-  min-height: 16rem;
-  flex: 1;
-}
-
-.draft-editor .cm-editor {
-  min-width: 0;
-  flex: 1;
-  font-size: 0.9375rem;
-}
-
-.draft-editor .cm-content {
-  padding: 0.75rem;
-  line-height: 1.65;
-}
-
-.draft-instructions {
-  display: grid;
-  gap: 0.3rem;
-  margin-top: 0.75rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.draft-instructions textarea {
-  width: 100%;
-  resize: vertical;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--page);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.draft-actions {
-  position: sticky;
-  z-index: 1;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.75rem 0 1rem;
-  background: var(--page);
-}
-
-.draft-actions > .text-action {
-  margin-left: auto;
-}
-
-.project-assigned {
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.project-assigned summary {
-  width: fit-content;
-  cursor: pointer;
-}
-
-.project-assigned .project-meta {
-  margin-top: 0.35rem;
-}
-
-.project-assigned ul {
-  display: grid;
-  max-height: 11rem;
-  gap: 0.5rem;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-
-.project-assigned li {
-  padding-left: 0.65rem;
-  border-left: 2px solid var(--line-strong);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.project-assigned p {
-  margin: 0;
-  white-space: pre-wrap;
 }
 
 .project-issues {
@@ -572,38 +280,441 @@ ul.project-issues {
   color: var(--ink);
 }
 
-.draft-versions details {
+/* The manuscript as one page */
+.manuscript-page {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+/* The status keeps its width, so "Saving…" and "Saved" never move the buttons beside it. */
+.manuscript-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.manuscript-status {
+  min-width: 5.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.manuscript-status[data-status="conflict"],
+.manuscript-status[data-status="failed"] {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.manuscript-alert,
+.manuscript-notice {
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.375rem;
+  background: var(--amber-soft);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.manuscript-alert p,
+.manuscript-notice p {
+  margin: 0 0 0.5rem;
+}
+
+.manuscript-notice ul {
+  margin: 0 0 0.6rem;
+  padding-left: 1.1rem;
+}
+
+.manuscript-notice li p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.manuscript-field {
+  display: flex;
+  border-color: var(--line);
+}
+
+.manuscript-field .cm-editor {
+  min-width: 0;
+  min-height: 24rem;
+  flex: 1;
+  font-size: 1rem;
+}
+
+.manuscript-field .cm-scroller {
+  max-height: none;
+}
+
+.manuscript-field .cm-content {
+  padding: 1.5rem 2rem 2.5rem;
+  line-height: 1.7;
+}
+
+.manuscript-field .cm-md-heading {
+  color: var(--heading);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.manuscript-field .cm-md-h1 {
+  font-size: 1.375rem;
+}
+
+.manuscript-field .cm-md-h2 {
+  padding-top: 0.75rem;
+  font-size: 1.1875rem;
+}
+
+.manuscript-field .cm-md-h3,
+.manuscript-field .cm-md-h4,
+.manuscript-field .cm-md-h5,
+.manuscript-field .cm-md-h6 {
+  padding-top: 0.4rem;
+  font-size: 1.0625rem;
+}
+
+/* Until numbers come (M55), a citation shows as "(Author Year)". */
+/* A citation as Word prints it: a raised number (AMA) or "(n)" (Vancouver). The stored key shows with "Show citation keys". */
+.manuscript-field .cm-citation {
+  color: var(--blue);
+  cursor: pointer;
+  border-radius: 0.2rem;
+}
+
+.manuscript-field sup.cm-citation {
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: super;
+  padding: 0 0.05rem;
+}
+
+.manuscript-field .cm-citation:hover {
+  background: var(--blue-soft);
+}
+
+.manuscript-field .cm-citation[data-unknown="true"] {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.manuscript-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.citation-popover {
+  position: fixed;
+  z-index: 30;
+  max-width: min(28rem, calc(100vw - 1rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.375rem;
+  background: var(--page);
+  box-shadow: 0 0.5rem 1.5rem rgb(var(--shadow) / 13%);
+  font-size: 0.875rem;
+}
+
+.citation-popover ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.citation-popover li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.35rem 0;
+}
+
+.citation-popover li + li {
+  border-top: 1px solid var(--line);
+}
+
+.citation-popover li[data-unknown="true"] .citation-paper {
+  color: var(--red);
+}
+
+.citation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.manuscript-checks h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.manuscript-checks li + li {
+  margin-top: 0.4rem;
+}
+
+/* The quote takes the cursor to its sentence: it reads as the sentence, with a link's underline on hover. */
+.manuscript-checks button.issue-sentence {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.manuscript-checks button.issue-sentence:hover {
+  text-decoration: underline;
+}
+
+.manuscript-checks .issue-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
+.manuscript-checks .issue-warning .issue-message {
+  display: inline;
+}
+
+.manuscript-checks .text-action {
+  font-size: 0.8125rem;
+}
+
+.manuscript-checked {
+  margin: 0.5rem 0 0;
+}
+
+/* Sentences about the author's study are not warnings: the page's own colours, with the tint the page gives them. */
+.manuscript-study {
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--green-soft);
+  font-size: 0.8125rem;
+}
+
+.manuscript-study h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.manuscript-study h2 + p {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+}
+
+.manuscript-study * + h2 {
+  margin-top: 0.75rem;
+}
+
+.manuscript-study ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.manuscript-study li + li {
+  margin-top: 0.4rem;
+}
+
+.manuscript-study button.issue-sentence {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.manuscript-study button.issue-sentence:hover {
+  text-decoration: underline;
+}
+
+.manuscript-study .text-action {
+  font-size: 0.8125rem;
+}
+
+.manuscript-checked span {
+  display: inline;
+}
+
+/* A sentence with open warnings is underlined in the page; one about the author's own study is tinted. */
+.manuscript-field .cm-check {
+  text-decoration: underline wavy var(--amber);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-skip-ink: none;
+}
+
+.manuscript-field .cm-own-study {
+  border-radius: 0.2rem;
+  background: var(--green-soft);
+}
+
+.manuscript-history {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.manuscript-history h3 {
+  margin: 0.5rem 0 0;
+  font-size: 0.9375rem;
+}
+
+.manuscript-history h4 {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-list > li {
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--line);
 }
 
-.draft-versions summary {
-  font-weight: 550;
-  cursor: pointer;
+.history-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
-.draft-versions small {
+.history-row small,
+.history-list summary small {
   margin-left: 0.6rem;
   color: var(--muted);
   font-weight: 400;
 }
 
-.draft-versions p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.history-list summary {
+  font-weight: 550;
+  cursor: pointer;
 }
 
-.section-preview {
+.history-copy {
   display: grid;
-  gap: 1.25rem;
-  padding: 1rem 0 2rem;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
-.section-preview article > p {
-  margin: 0.25rem 0 0;
-  line-height: 1.65;
+.history-text {
+  max-height: 18rem;
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem;
+  overflow: auto;
+  border-radius: 0.375rem;
+  background: var(--side);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.history-text p {
+  margin: 0 0 0.5rem;
+}
+
+.history-text .history-heading {
+  color: var(--heading);
+  font-weight: 650;
+}
+
+/* References under the page: read-only, computed from the saved text */
+.project-references {
+  flex: none;
+  margin-top: 1.5rem;
+  padding: 1rem 0 2rem;
+  border-top: 1px solid var(--line);
+}
+
+.project-references h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.project-references-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+/* What "Complete reference details" filled: a plain list, not numbered like the references. */
+.project-references .reference-completion {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.project-references .reference-completion p {
+  margin: 0 0 0.35rem;
+}
+
+.project-references .reference-completion ul {
+  gap: 0.2rem;
+  margin-bottom: 0.5rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.project-references .reference-completion li {
+  display: list-item;
+  overflow-wrap: anywhere;
+}
+
+.project-references ol,
+.project-references ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.project-references li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.project-references .reference-text {
+  overflow-wrap: anywhere;
+}
+
+/* The app loads no italic Inter, so let the browser slant journal names as the style asks. */
+.project-references i {
+  font-style: italic;
+  font-synthesis: style;
+}
+
+.project-references .reference-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-references .reference-number.missing {
+  color: var(--red);
+  font-weight: 600;
 }
 
 /* Notes beside the draft */
@@ -631,8 +742,7 @@ ul.project-issues {
   justify-self: start;
 }
 
-.note-group h3,
-.project-placements h3 {
+.note-group h3 {
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -659,10 +769,6 @@ ul.project-issues {
   overflow-wrap: anywhere;
 }
 
-.project-note[draggable="true"] {
-  cursor: grab;
-}
-
 .project-note-preview {
   display: -webkit-box;
   margin: 0;
@@ -684,21 +790,6 @@ ul.project-issues {
 
 .project-note-meta > :last-child {
   flex: none;
-}
-
-.project-placements {
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--blue-soft);
-}
-
-.project-placements .project-note:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.project-placements .project-actions {
-  margin-top: 0.5rem;
 }
 
 /* Ask AI */
@@ -770,6 +861,15 @@ ul.project-issues {
   overflow-wrap: anywhere;
 }
 
+/* Where a page link would be, for a quote from the abstract. */
+.summary-evidence .summary-source {
+  padding: 0 0.12rem;
+  border-radius: 0.15rem;
+  background: var(--line);
+  font-size: 0.91em;
+  font-weight: 550;
+}
+
 @media (max-width: 78rem) {
   .project-page {
     height: auto;
@@ -777,11 +877,10 @@ ul.project-issues {
   }
 
   .project-write {
-    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .project-note-tray {
-    grid-column: 1 / -1;
     border-top: 1px solid var(--line);
     border-left: 0;
   }
@@ -792,15 +891,6 @@ ul.project-issues {
 }
 
 @media (max-width: 45rem) {
-  .project-write {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .project-outline {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
   .project-list li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -994,4 +1084,258 @@ ul.project-issues {
   align-items: center;
   gap: 0.4rem;
   font-size: 0.875rem;
+}
+
+/* A removed value: kept, greyed, and one click from coming back. */
+.summary-removed {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 0.375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.summary-removed p {
+  margin: 0;
+}
+
+.summary-removed-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Claude in the page (M57) */
+.note-tray-claude {
+  display: grid;
+  gap: 0.4rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.note-tray-claude p {
+  margin: 0;
+}
+
+.note-tray-section {
+  font-size: 0.8125rem;
+}
+
+.note-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.project-note:has(> .note-tick-box) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+}
+
+.project-note > .note-tick-box {
+  grid-row: span 2;
+  margin: 0.2rem 0 0;
+}
+
+/* Plan a section (M59) */
+.section-plan {
+  display: grid;
+  gap: 0.45rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.section-plan p {
+  margin: 0;
+}
+
+.section-plan-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.section-plan-heading h3 {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.section-plan-consent {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+}
+
+.section-plan-items {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-plan-item {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.35rem;
+  padding: 0.4rem 0.25rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  cursor: grab;
+}
+
+.section-plan-item:hover {
+  background: var(--hover);
+}
+
+.section-plan-item[data-dragging] {
+  opacity: 0.5;
+}
+
+.section-plan-item[data-included="false"] .section-plan-text {
+  color: var(--muted);
+}
+
+.section-plan-item > input {
+  margin: 0.15rem 0 0;
+}
+
+.section-plan-grip {
+  margin-top: 0.15rem;
+  color: var(--muted);
+}
+
+.section-plan-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.section-plan-compare {
+  font-style: italic;
+}
+
+.section-plan-status {
+  color: var(--blue);
+  font-size: 0.75rem;
+}
+
+.section-plan-tools {
+  display: flex;
+}
+
+.section-plan-tools .icon-action {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.section-plan-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.manuscript-field .cm-proposal-range {
+  background: var(--blue-soft);
+}
+
+.manuscript-field .cm-proposal {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid var(--line-strong);
+  border-radius: 0.375rem;
+  background: var(--side);
+  color: var(--muted);
+  font-family: var(--sans);
+  white-space: normal;
+  cursor: default;
+}
+
+.manuscript-field .cm-proposal p {
+  margin: 0;
+}
+
+.manuscript-field .cm-proposal-label {
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.manuscript-field .cm-proposal-text {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.manuscript-field .cm-proposal-note {
+  font-size: 0.8125rem;
+}
+
+.manuscript-field .cm-proposal-issues {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+  border-radius: 0.375rem;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 0.8125rem;
+}
+
+.manuscript-field .cm-proposal-issues .issue-sentence {
+  color: var(--ink);
+}
+
+.manuscript-field .cm-proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.manuscript-field .cm-proposal .form-field {
+  font-size: 0.8125rem;
+}
+
+.draft-offer {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--blue-soft);
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
+
+.draft-offer p {
+  margin: 0;
+}
+
+.draft-offer-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.draft-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A citation in Claude's proposal, named by its papers until it is kept and numbered in the page. */
+.manuscript-field .cm-proposal .cm-citation-chip {
+  padding: 0 0.2rem;
+  border-radius: 0.25rem;
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+
+.manuscript-field .cm-proposal .cm-citation-chip[data-unknown="true"] {
+  background: var(--amber-soft);
+  color: var(--red);
 }

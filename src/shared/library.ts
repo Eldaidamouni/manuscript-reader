@@ -47,6 +47,12 @@ export const paperSchema = z.object({
   bookmarks: bookmarksSchema,
   openAccess: openAccessSchema.nullable(),
   tags: z.array(z.string()),
+  /** Details for the reference list (M52). Empty until an import or "Complete reference details" fills them. */
+  volume: z.string().nullable(),
+  issue: z.string().nullable(),
+  pages: z.string().nullable(),
+  /** The journal's abbreviation, as AMA and Vancouver print it ("J Am Heart Assoc"). */
+  journalAbbrev: z.string().nullable(),
 });
 
 export const readingPositionSchema = z.object({ position: z.number().min(1).max(100_000) }).strict();

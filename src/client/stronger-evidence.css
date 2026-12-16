@@ -1,0 +1,119 @@
+.stronger-evidence section {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+
+.stronger-evidence h3 {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.stronger-sentence {
+  margin: 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 3px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.stronger-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stronger-list > li {
+  display: grid;
+  gap: 0.25rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.stronger-list > li > a {
+  font-weight: 600;
+}
+
+.stronger-list > li > p,
+.stronger-list details p {
+  margin: 0;
+}
+
+.stronger-list small,
+.stronger-place span {
+  color: var(--ink-soft);
+}
+
+.stronger-design {
+  width: fit-content;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.stronger-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.stronger-query {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.stronger-query textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.stronger-cloud {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-size: 0.8125rem;
+}
+
+/* The panel needs more room than the notes beside the page. */
+.project-write[data-panel="evidence"] {
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+
+@media (max-width: 78rem) {
+  .project-write[data-panel="evidence"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Here the window scrolls, not the editor column; a column that could scroll would hold the bar in place. */
+  .project-write .project-editor {
+    overflow: visible;
+  }
+}
+
+.stronger-evidence section > button {
+  justify-self: start;
+}
+
+/*
+ * The bar stays in view while the page scrolls, so "Find stronger evidence" can be reached from a sentence far down.
+ * A sticky bar stays only within its parent, so the page keeps its full height instead of shrinking to the window.
+ */
+.project-editor > .manuscript-page {
+  flex: none;
+}
+
+/* It covers the column's top padding too, so no text shows above it. */
+.manuscript-bar {
+  position: sticky;
+  z-index: 2;
+  top: -1rem;
+  margin-top: -1rem;
+  padding-block: 1.25rem 0.25rem;
+  background: var(--page);
+}

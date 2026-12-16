@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { ulid } from "ulid";
 import {
   summaryFieldLabels, summaryFieldsSchema,
@@ -8,6 +8,8 @@ import type { ReaderDatabase } from "./database";
 import { ReaderError } from "./reader-error";
 import { paperSummaries } from "./summary-schema";
 
+type SummaryField = NonNullable<SummaryFields[SummaryFieldKey]>;
+
 export const summaryKeys = Object.keys(summaryFieldLabels) as SummaryFieldKey[];
 
 export function readPaperSummary(db: ReaderDatabase, paperId: string): PaperSummary {
@@ -16,12 +18,18 @@ export function readPaperSummary(db: ReaderDatabase, paperId: string): PaperSumm
   return { paperId, fields: row ? summaryFieldsSchema.parse(row.fields) : {} };
 }
 
+/**
+ * The values the reader checked, for drafting. A value read from the abstract says so,
+ * so a draft never presents it as full-text evidence. The label adds no number, so the draft check is unchanged.
+ */
 export function readConfirmedSummary(db: ReaderDatabase, paperId: string): Partial<Record<SummaryFieldKey, string>> {
   const { fields } = readPaperSummary(db, paperId);
   const confirmed: Partial<Record<SummaryFieldKey, string>> = {};
   for (const key of summaryKeys) {
     const field = fields[key];
-    if (field?.status === "confirmed" && field.text.trim()) confirmed[key] = field.text;
+    if (field?.status === "confirmed" && field.text.trim()) {
+      confirmed[key] = field.source === "abstract" ? `${field.text} (from the abstract only)` : field.text;
+    }
   }
   return confirmed;
 }
@@ -33,13 +41,28 @@ function storeFields(db: ReaderDatabase, paperId: string, fields: SummaryFields)
   return { paperId, fields };
 }
 
-export function listPaperSummaries(db: ReaderDatabase): PaperSummary[] {
-  return db.select({ paperId: paperSummaries.paperId, fields: paperSummaries.fields }).from(paperSummaries).all()
-    .map(({ paperId, fields }) => ({ paperId, fields: summaryFieldsSchema.parse(fields) }));
+/**
+ * Every summary that can be read. One that cannot (written by a newer Reader, or damaged) is skipped and counted,
+ * so it never stops Reader from starting. It is left as it is.
+ */
+export function listPaperSummaries(db: ReaderDatabase): { summaries: PaperSummary[]; skipped: number } {
+  const summaries: PaperSummary[] = [];
+  let skipped = 0;
+  for (const { paperId, fields } of db.select({ paperId: paperSummaries.paperId, fields: paperSummaries.fields }).from(paperSummaries).all()) {
+    const parsed = summaryFieldsSchema.safeParse(fields);
+    if (parsed.success) summaries.push({ paperId, fields: parsed.data });
+    else skipped += 1;
+  }
+  return { summaries, skipped };
 }
 
 export function replaceSummaryFields(db: ReaderDatabase, paperId: string, fields: SummaryFields) {
   db.update(paperSummaries).set({ fields }).where(eq(paperSummaries.paperId, paperId)).run();
+}
+
+/** A removed value, kept as it was so that Restore gives it back exactly. */
+function removed(field: SummaryField): SummaryField {
+  return { ...field, status: "dismissed", ...(field.status === "confirmed" ? { removedFrom: "confirmed" as const } : {}) };
 }
 
 export function savePaperSummary(db: ReaderDatabase, paperId: string, pageCount: number, input: SummaryFields): PaperSummary {
@@ -49,13 +72,28 @@ export function savePaperSummary(db: ReaderDatabase, paperId: string, pageCount:
     for (const key of summaryKeys) {
       const field = input[key];
       if (!field) continue;
+      const saved = current.fields[key];
+      // Each requested status has its own rule. Anything not allowed is refused, never read as a confirmation.
       if (field.status === "empty") {
         delete fields[key];
         continue;
       }
+      if (field.status === "dismissed") {
+        // Remove: the saved value is kept as it is; the text sent with the request does not matter.
+        if (saved?.status !== "ai_suggested" && saved?.status !== "confirmed") {
+          throw new ReaderError(400, "There is no value to remove.");
+        }
+        fields[key] = removed(saved);
+        continue;
+      }
       if (field.status === "ai_suggested") {
-        const saved = current.fields[key];
-        if (saved?.status !== "ai_suggested" || field.text !== saved.text || field.pageNumber !== saved.pageNumber) {
+        const unchanged = !!saved && field.text === saved.text && field.pageNumber === saved.pageNumber;
+        if (saved?.status === "dismissed" && unchanged && !saved.removedFrom) {
+          // Restore Claude's suggestion exactly as it was, with its quotes and warning.
+          fields[key] = { ...saved, status: "ai_suggested" };
+          continue;
+        }
+        if (saved?.status !== "ai_suggested" || !unchanged) {
           throw new ReaderError(400, "Use Suggest from paper to create AI suggestions, or confirm your edit.");
         }
         continue;
@@ -66,23 +104,65 @@ export function savePaperSummary(db: ReaderDatabase, paperId: string, pageCount:
         throw new ReaderError(400, "A summary page reference is outside this PDF.");
       }
       // The quotes stay with the field so the reader can return to them after confirming or editing.
-      const evidence = current.fields[key]?.evidence;
-      fields[key] = { text, status: "confirmed", pageNumber: field.pageNumber, ...(evidence?.length ? { evidence } : {}) };
+      // A removed value's quotes come back only with the value itself, not under a value typed in its place.
+      const restoring = saved?.status === "dismissed" && text === saved.text && field.pageNumber === saved.pageNumber;
+      const evidence = saved?.status !== "dismissed" || restoring ? saved?.evidence : undefined;
+      // Claude's short form and where the value came from are the server's own, never taken from the request.
+      // The short form describes Claude's wording, so an edit drops it; what Claude read stays true after an edit.
+      const brief = saved?.brief && text === saved.text ? saved.brief : undefined;
+      fields[key] = {
+        text, status: "confirmed", pageNumber: field.pageNumber, ...(evidence?.length ? { evidence } : {}),
+        ...(brief ? { brief } : {}), ...(saved?.source ? { source: saved.source } : {}),
+      };
     }
     return storeFields(tx, paperId, fields);
   }, { behavior: "immediate" });
 }
 
-/** Replace earlier suggestions for the requested fields. Confirmed fields never change. */
+/** The unchecked values of these papers, the ones a bulk remove changes. Checked and removed values are never among them. */
+function suggestionsOf(db: ReaderDatabase, paperIds: string[]) {
+  if (!paperIds.length) return [];
+  return db.select({ paperId: paperSummaries.paperId, fields: paperSummaries.fields }).from(paperSummaries)
+    .where(inArray(paperSummaries.paperId, [...new Set(paperIds)])).all()
+    .map(({ paperId, fields }) => {
+      const parsed = summaryFieldsSchema.parse(fields);
+      return { paperId, fields: parsed, keys: summaryKeys.filter((key) => parsed[key]?.status === "ai_suggested") };
+    })
+    .filter(({ keys }) => keys.length > 0);
+}
+
+const counted = (found: ReturnType<typeof suggestionsOf>) =>
+  ({ values: found.reduce((sum, { keys }) => sum + keys.length, 0), papers: found.length });
+
+/** How many values a bulk remove of these papers would change. The dialog shows this before anything is removed. */
+export function countSuggestions(db: ReaderDatabase, paperIds: string[]) {
+  return counted(suggestionsOf(db, paperIds));
+}
+
+/** Remove every unchecked value of these papers. It only updates saved summaries: a paper without one gets none. */
+export function dismissSuggestions(db: ReaderDatabase, paperIds: string[]) {
+  return db.transaction((tx) => {
+    const found = suggestionsOf(tx, paperIds);
+    const now = new Date();
+    for (const { paperId, fields, keys } of found) {
+      const next = { ...fields };
+      for (const key of keys) next[key] = removed(fields[key]!);
+      tx.update(paperSummaries).set({ fields: next, updatedAt: now }).where(eq(paperSummaries.paperId, paperId)).run();
+    }
+    return counted(found);
+  }, { behavior: "immediate" });
+}
+
+/** Replace earlier suggestions for the requested fields. Confirmed and removed fields never change. */
 export function saveSummarySuggestions(
   db: ReaderDatabase, paperId: string, suggested: SummaryFields, requested: SummaryFieldKey[],
-  onlyBlank = false,
 ): PaperSummary {
   return db.transaction((tx) => {
     const current = readPaperSummary(tx, paperId);
     const fields = { ...current.fields };
     for (const key of requested) {
-      if (fields[key]?.status === "confirmed" || (onlyBlank && fields[key]?.text.trim())) continue;
+      // Checked and removed values never change.
+      if (fields[key]?.status === "confirmed" || fields[key]?.status === "dismissed") continue;
       if (suggested[key]?.status === "ai_suggested") fields[key] = suggested[key];
       // Suggestions from earlier versions have no quotes to support them.
       else if (!fields[key]?.evidence) delete fields[key];

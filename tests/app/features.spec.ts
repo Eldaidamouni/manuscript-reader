@@ -182,8 +182,10 @@ test("drop, copy, evidence exports, the weekly archive, and restore work in the 
     await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), before);
   }
 
-  // The evidence table exports to Excel and Word.
-  await page.goto(origin + "/evidence");
+  // A project's evidence table exports to Excel and Word.
+  const project = await (await page.request.post(origin + "/api/projects", { data: { name: "Exports", targetJournal: null, cslStyle: "ama" } })).json() as { id: string };
+  expect((await page.request.put(`${origin}/api/projects/${project.id}/papers`, { data: { paperIds: [paper.id] } })).ok()).toBe(true);
+  await page.goto(`${origin}/projects/${project.id}?tab=evidence`);
   const exports = page.getByRole("navigation", { name: "Export evidence table" });
   for (const format of ["Excel", "Word"]) {
     if (!await exports.isVisible()) await page.locator("summary", { hasText: /^Export/ }).click();

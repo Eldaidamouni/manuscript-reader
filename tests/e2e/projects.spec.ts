@@ -2,16 +2,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { libraryHighlightSchema, noteSchema } from "../../src/shared/library";
+import { libraryHighlightSchema, noteSchema, paperSchema } from "../../src/shared/library";
 import {
-  draftVersionSchema, outlineNodeSchema, paperSummarySchema, projectDetailsSchema, projectExportSchema,
-  placementSchema, projectAnswerSchema,
-
+  manuscriptSchema, paperSummarySchema, projectAnswerSchema, projectDetailsSchema, projectExportSchema,
 } from "../../src/shared/projects";
+import { checkRows } from "./check-rows";
 import { startReader } from "./local-server";
 import { importPaperFixture } from "./paper-fixtures";
 
-test("build an outline, confirm evidence, preserve a draft version, and export cited Word", async ({ page }, info) => {
+test("confirm evidence, write the manuscript as one page with its checks, and export cited Word", async ({ page }, info) => {
   test.setTimeout(60_000);
   const dir = await mkdtemp(join(tmpdir(), "reader-m5-e2e-"));
   let reader: Awaited<ReturnType<typeof startReader>> | undefined;
@@ -63,87 +62,54 @@ test("build an outline, confirm evidence, preserve a draft version, and export c
     const tabs = page.getByRole("navigation", { name: "Project", exact: true });
     await tabs.getByRole("link", { name: "Evidence table" }).click();
     await expect(page.getByRole("table").getByRole("button", { name: /^Design, .*confirmed: retrospective cohort study/ })).toBeVisible();
-    await tabs.getByRole("link", { name: "Write" }).click();
-    await expect(page).toHaveURL(/\?tab=write$/);
-
-    async function addNode(title: string, section: string) {
-      await page.getByRole("listitem", { name: section, exact: true }).getByRole("button", { name: "Add point" }).click();
-      const outlineTitle = page.getByRole("textbox", { name: "Outline title" });
-      await outlineTitle.fill(title);
-      const createdNode = page.waitForResponse((response) =>
-        response.request().method() === "POST" && response.url() === projectUrl + "/outline");
-      await outlineTitle.press("Enter");
-      const node = outlineNodeSchema.parse(await (await createdNode).json());
-      await expect(page.getByRole("heading", { name: title, level: 2 })).toBeVisible();
-      return node;
-    }
-    await page.getByRole("button", { name: "Use standard sections" }).click();
-    const outline = page.getByRole("region", { name: "Outline" });
-    for (const title of ["Introduction", "Methods", "Results", "Discussion"]) {
-      await expect(outline.getByRole("button", { name: title, exact: true })).toBeVisible();
-    }
-    await expect(page.getByRole("button", { name: "Use standard sections" })).toHaveCount(0);
-    const sections = projectDetailsSchema.parse(await (await page.request.get(projectUrl)).json()).nodes;
-    expect(sections.map(({ title }) => title)).toEqual(["Introduction", "Methods", "Results", "Discussion"]);
-    const point = await addNode("Cohort follow-up", "Results");
-    expect(point.parentId).toBe(sections[2].id);
-    const nodeUrl = projectUrl + "/outline/" + point.id;
-    const proposal = await page.request.post(projectUrl + "/suggest-placement");
-    expect(placementSchema.array().parse(await proposal.json()))
-      .toContainEqual({ noteId: note.id, nodeId: point.id });
     const asked = await page.request.post(projectUrl + "/ask", { data: { question: "What evidence is in the notes?" } });
     const projectAnswer = projectAnswerSchema.parse(await asked.json());
     expect(projectAnswer).toMatchObject({ issues: [] });
     expect(projectAnswer.text).toContain(`[note:${note.id}]`);
-    await page.getByRole("button", { name: "Cohort follow-up", exact: true }).click();
-    const assigned = page.waitForResponse((response) =>
-      response.request().method() === "PUT" && response.url() === nodeUrl + "/notes");
-    await page.getByRole("complementary", { name: "Project notes" })
-      .getByRole("button", { name: "Assign to point", exact: true }).click();
-    expect(outlineNodeSchema.parse(await (await assigned).json()).noteIds).toEqual([note.id]);
 
-    function waitForDraft() {
-      return page.waitForResponse((response) =>
-        response.request().method() === "POST" && response.url() === nodeUrl + "/draft");
+    // Write is one page with the four headings; the project's notes are beside it to read.
+    await tabs.getByRole("link", { name: "Write" }).click();
+    await expect(page).toHaveURL(/\?tab=write$/);
+    const editor = page.getByRole("textbox", { name: "Manuscript text" });
+    await expect(editor).toHaveAttribute("contenteditable", "true");
+    for (const title of ["Introduction", "Methods", "Results", "Discussion"]) {
+      await expect(editor.locator(".cm-md-heading", { hasText: title })).toBeVisible();
     }
-    const firstDraft = waitForDraft();
-    await page.getByRole("button", { name: "Draft paragraph", exact: true }).click();
-    const draft = outlineNodeSchema.parse(await (await firstDraft).json());
-    expect(draft.draftMd).toContain("[@");
-    expect(draft.issues).toEqual([]);
+    await expect(page.getByRole("complementary", { name: "Project notes" })).toContainText("The assigned evidence describes follow-up.");
+    await expect(page.getByRole("button", { name: "Assign to point" })).toHaveCount(0);
+    // Citing needs the paper's key; the reference export gives it one.
+    expect((await page.request.get(url + `/api/references/export?format=bibtex&projectId=${project.id}`)).ok()).toBe(true);
+    const key = paperSchema.parse(await (await page.request.get(paperUrl)).json()).citekey;
+    expect(key).toBeTruthy();
 
-    const edited = "The follow-up was 987654 years [@unassigned-fixture].";
-    const draftEditor = page.getByRole("textbox", { name: "Draft text" });
-    await expect(draftEditor).toHaveAttribute("contenteditable", "true");
-    await draftEditor.fill(edited);
-    const editDone = page.waitForResponse((response) =>
-      response.request().method() === "PATCH" && response.url() === nodeUrl);
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    const checked = outlineNodeSchema.parse(await (await editDone).json());
-    expect(checked.issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "unknown-citekey", text: "unassigned-fixture" }),
-      expect.objectContaining({ code: "unsupported-number", text: "987654" }),
-    ]));
+    const manuscriptUrl = projectUrl + "/manuscript";
+    // Discussion is about the literature, so its numbers are checked against the cited papers (Results is the author's own).
+    await editor.locator(".cm-line", { hasText: "Discussion" }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    const invented = `The follow-up was 987654 years [@${key}].`;
+    await page.keyboard.type(invented);
+    const saved = page.getByRole("status").filter({ hasText: /^Saved$/u });
+    await expect(saved).toBeVisible();
+    // A number that is not in the cited paper's evidence is listed under Checks.
+    await expect.poll(() => checkRows(page)).toEqual([`“${invented}” The cited papers' evidence does not contain 987654.`]);
+    // Rewritten without it, the check goes. One Backspace takes the whole citation, the space before it included.
+    const presses = invented.length - ` [@${key}]`.length + 1;
+    for (let index = 0; index < presses; index += 1) await page.keyboard.press("Backspace");
+    await page.keyboard.type(`The cohort was followed over time [@${key}].`);
+    await expect(saved).toBeVisible();
+    await expect(page.getByRole("region", { name: "Checks" })).toHaveCount(0);
+    const stored = manuscriptSchema.parse(await (await page.request.get(manuscriptUrl)).json());
+    expect(stored.markdown).toContain(`## Discussion\n\nThe cohort was followed over time [@${key}].`);
+    expect(stored.issues).toEqual([]);
 
-    await page.getByRole("button", { name: "Draft paragraph", exact: true }).click();
-    const replace = waitForDraft();
-    await page.getByRole("button", { name: "Replace draft", exact: true }).click();
-    const replacement = outlineNodeSchema.parse(await (await replace).json());
-    expect(replacement.issues).toEqual([]);
-    const history = await page.request.get(nodeUrl + "/versions");
-    expect(draftVersionSchema.array().parse(await history.json())).toContainEqual(expect.objectContaining({ draftMd: edited }));
-
-    await page.getByRole("button", { name: "Draft versions" }).click();
-    await page.getByRole("dialog").getByText("Version 2").click();
-    await expect(page.getByRole("dialog")).toContainText("987654");
-    await page.getByRole("button", { name: "Close" }).click();
-
-    // The answer saved earlier is on its own tab, and Back returns to writing.
+    // The answer saved earlier is on its own tab, and Back returns to the page as it was.
     await tabs.getByRole("link", { name: "Ask AI" }).click();
     await expect(page.getByRole("article").filter({ hasText: "What evidence is in the notes?" })).toContainText("source note");
     await expect(page.getByRole("link", { name: "source note" }).first()).toHaveAttribute("href", `/paper/${paper.id}?highlight=${highlight.id}`);
     await page.goBack();
-    await expect(draftEditor).toContainText(replacement.draftMd.slice(0, 20));
+    await expect(editor).toContainText("The cohort was followed over time");
 
     await page.getByRole("button", { name: "Export", exact: true }).click();
     const exported = page.waitForResponse((response) =>
@@ -156,23 +122,23 @@ test("build an outline, confirm evidence, preserve a draft version, and export c
     const bytes = await word.body();
     expect(word.status()).toBe(200);
     expect(bytes.subarray(0, 2).toString()).toBe("PK");
+    expect(word.headers()["content-disposition"]).toContain("Reader manuscript fixture.docx");
     await writeFile(info.outputPath("draft.docx"), bytes);
-    const current = projectDetailsSchema.parse(await (await page.request.get(projectUrl)).json());
-    expect(current.nodes.find(({ id }) => id === point.id)?.draftMd).toBe(replacement.draftMd);
+    const markdown = await (await page.request.get(projectUrl + `/exports/${bundle.id}/draft.md`)).text();
+    expect(markdown).toContain("# Reader manuscript fixture");
+    expect(markdown).toContain("The cohort was followed over time");
 
-    // Removing a paper whose note is in the outline asks first, and can be declined.
+    // Removing the cited paper asks first; once confirmed the text stays and its citation has no number.
     await page.getByRole("button", { name: "Close" }).click();
     await tabs.getByRole("link", { name: /^Papers/ }).click();
-    const remove = page.getByRole("button", { name: `Remove ${paper.title} from project` });
-    page.once("dialog", (dialog) => { expect(dialog.message()).toContain("1 note from it"); void dialog.dismiss(); });
-    await remove.click();
-    await expect(remove).toBeVisible();
-    page.once("dialog", (dialog) => void dialog.accept());
-    await remove.click();
+    await page.getByRole("button", { name: `Remove ${paper.title} from project` }).click();
+    const ask = page.getByRole("dialog", { name: "Remove a cited paper?" });
+    await expect(ask).toContainText("Cited once in Write.");
+    await ask.getByRole("button", { name: "Remove anyway" }).click();
     await expect(page.getByRole("heading", { name: "No papers yet" })).toBeVisible();
     const emptied = projectDetailsSchema.parse(await (await page.request.get(projectUrl)).json());
     expect(emptied.papers).toEqual([]);
-    expect(emptied.nodes.find(({ id }) => id === point.id)).toMatchObject({ noteIds: [], draftMd: replacement.draftMd });
+    expect(manuscriptSchema.parse(await (await page.request.get(manuscriptUrl)).json()).markdown).toBe(stored.markdown);
     expect((await page.request.get(paperUrl)).ok()).toBe(true);
   } finally {
     await page.goto("about:blank").catch(() => {});

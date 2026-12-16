@@ -16,6 +16,11 @@ const workSchema = z.object({
     DOI: z.string(),
     title: z.array(z.string()).optional(),
     "container-title": z.array(z.string()).optional(),
+    "short-container-title": z.array(z.string()).optional(),
+    volume: z.string().nullish(),
+    issue: z.string().nullish(),
+    page: z.string().nullish(),
+    "article-number": z.string().nullish(),
     published: dateSchema,
     "published-print": dateSchema,
     "published-online": dateSchema,
@@ -89,6 +94,7 @@ export function parseCrossrefWork(raw: string, requestedDoi: string): ReferenceM
     .map((date) => date?.["date-parts"][0]?.[0])
     .find((candidate) => candidate !== undefined && candidate >= 1 && candidate <= 9999);
   const journal = plainText(message["container-title"]?.find((value) => value.trim()) ?? "");
+  const detail = (value: string | null | undefined, limit = 100) => plainText(value ?? "").slice(0, limit).trim() || null;
   return referenceMetadataSchema.parse({
     title: title.slice(0, 1000),
     authors: authorNames.slice(0, 1000),
@@ -98,6 +104,11 @@ export function parseCrossrefWork(raw: string, requestedDoi: string): ReferenceM
     pmid: null,
     pmcid: null,
     abstract: plainText(message.abstract ?? "").slice(0, 500_000) || null,
+    volume: detail(message.volume),
+    issue: detail(message.issue),
+    // Online-only journals give an article number instead of pages.
+    pages: detail(message.page) ?? detail(message["article-number"]),
+    journalAbbrev: detail(message["short-container-title"]?.find((value) => value.trim()), 1_000),
   });
 }
 
@@ -131,11 +142,16 @@ export function createCrossrefProvider(config: CrossrefConfig, request: FetchReq
 }
 
 function fakeCrossref(): CrossrefProvider {
-  const fixture = new URL("../../../../tests/fixtures/references/crossref-work.json", import.meta.url);
+  const fixtures: Record<string, URL> = {
+    "10.3389/fcvm.2024.1342379": new URL("../../../../tests/fixtures/references/crossref-work.json", import.meta.url),
+    // A synthetic work with volume, issue, pages and a short journal title (M52).
+    "10.5555/reader.fixture.beta": new URL("../../../../tests/fixtures/references/crossref-work-details.json", import.meta.url),
+  };
   return {
     async byDoi(value, signal) {
       const doi = lookupDoi(value);
-      if (!doi || doi !== "10.3389/fcvm.2024.1342379") return null;
+      const fixture = doi ? fixtures[doi] : undefined;
+      if (!doi || !fixture) return null;
       return parseCrossrefWork(await readFile(fixture, { encoding: "utf8", signal }), doi);
     },
   };

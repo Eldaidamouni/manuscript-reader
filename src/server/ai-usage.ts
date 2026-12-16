@@ -12,9 +12,14 @@ const featureLabels: Record<string, string> = {
   'pubmed-query': 'PubMed query suggestions',
   'pubmed-abstract-summary': 'Abstract summaries',
   'manuscript-paragraph': 'Draft paragraphs',
+  'manuscript-revision': 'Revise with Claude',
+  'manuscript-plan': 'Plan a section',
   'outline-placement': 'Note placement',
   'project-question': 'Ask about a project',
+  'project-synthesis': 'Comparisons across papers',
   rank_articles: 'Ranking articles for a project',
+  evidence_query: 'Stronger-evidence searches',
+  rank_stronger_evidence: 'Ranking stronger evidence',
 }
 
 type UsageRow = AiUsage['recent'][number]

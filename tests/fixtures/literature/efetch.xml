@@ -45,7 +45,8 @@
     <MedlineCitation>
       <PMID>900000000001</PMID>
       <Article>
-        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <Journal><JournalIssue CitedMedium="Internet"><Volume>9</Volume><Issue>3</Issue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title><ISOAbbreviation>Offline Fixture J</ISOAbbreviation></Journal>
+        <Pagination><StartPage>e014567</StartPage><MedlinePgn>e014567</MedlinePgn></Pagination>
         <ArticleTitle>Offline fixture record 01 with <i>inline</i> markup &amp; escaped text</ArticleTitle>
         <Abstract>
           <AbstractText>Synthetic search record for offline application verification.</AbstractText>
@@ -59,7 +60,8 @@
     <MedlineCitation>
       <PMID>900000000002</PMID>
       <Article>
-        <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <Journal><JournalIssue><Volume>12</Volume><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ELocationID EIdType="pii" ValidYN="Y">e000002</ELocationID>
         <ArticleTitle>Offline fixture record 02</ArticleTitle>
         <Abstract>
           <AbstractText>Synthetic search record for offline application verification.</AbstractText>
@@ -67,6 +69,7 @@
         </Abstract>
         <AuthorList><Author><CollectiveName>Reader Fixture Group</CollectiveName></Author></AuthorList>
       </Article>
+      <MedlineJournalInfo><MedlineTA>Offline Fixture J</MedlineTA></MedlineJournalInfo>
     </MedlineCitation>
   </PubmedArticle>
   <PubmedArticle>
@@ -74,6 +77,8 @@
       <PMID>900000000003</PMID>
       <Article>
         <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <Pagination><StartPage>1180</StartPage><EndPage>1189</EndPage></Pagination>
+        <ELocationID EIdType="pii" ValidYN="Y">S0000-0000(23)00003-0</ELocationID>
         <ArticleTitle>Offline fixture record 03</ArticleTitle>
         <Abstract>
           <AbstractText>Synthetic search record for offline application verification.</AbstractText>
@@ -88,6 +93,7 @@
       <PMID>900000000004</PMID>
       <Article>
         <Journal><JournalIssue><PubDate><MedlineDate>2023 Dec-2024 Jan</MedlineDate></PubDate></JournalIssue><Title>Offline fixture journal</Title></Journal>
+        <ELocationID EIdType="pii" ValidYN="Y">4004</ELocationID>
         <ArticleTitle>Offline fixture record 04</ArticleTitle>
         <Abstract>
           <AbstractText>Synthetic search record for offline application verification.</AbstractText>

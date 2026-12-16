@@ -1,5 +1,5 @@
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Component, lazy, Suspense } from "react";
+import { Component, lazy, Suspense, useEffect } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { prepareBrowser } from "./account";
@@ -8,7 +8,7 @@ import Home from "./Home";
 import Library from "./Library";
 import { useReaderShortcuts } from "./keyboard";
 import { fetchReader } from "./libraryRequest";
-import { useReaderLocation } from "./navigation";
+import { redirect, useReaderLocation } from "./navigation";
 import PaperTabs from "./PaperTabs";
 import Shell from "./Shell";
 import { followTheme } from "./theme";
@@ -19,7 +19,6 @@ import "./library-shell.css";
 const PdfReader = lazy(() => import("./PdfReader"));
 const PaperWorkspace = lazy(() => import("./PaperWorkspace"));
 const Notes = lazy(() => import("./Notes"));
-const Evidence = lazy(() => import("./Evidence"));
 const Settings = lazy(() => import("./Settings"));
 const Literature = lazy(() => import("./Literature"));
 const Usage = lazy(() => import("./Usage"));
@@ -58,11 +57,21 @@ class ReaderErrorBoundary extends Component<{ children: ReactNode }, { failed: b
 // The Library was the first page before M36. Its old addresses carry filters, and Home has none.
 if (window.location.pathname === "/" && window.location.search) window.history.replaceState(null, "", `/library${window.location.search}`);
 
+/** The evidence table had its own screen before M45. It now lives in each project. */
+function evidenceAddress(search: string) {
+  const projectId = new URLSearchParams(search).get("projectId");
+  return projectId && /^[A-Z0-9]{26}$/i.test(projectId) ? `/projects/${projectId}?tab=evidence` : "/projects";
+}
+const oldEvidence = (path: string) => path.replace(/\/$/, "") === "/evidence";
+if (oldEvidence(window.location.pathname)) window.history.replaceState(null, "", evidenceAddress(window.location.search));
+
 function App() {
   useReaderShortcuts();
   const { path, search, visit } = useReaderLocation();
   const paperId = /^\/paper\/([A-Z0-9]{26})$/i.exec(path)?.[1];
   const projectId = /^\/projects\/([A-Z0-9]{26})$/i.exec(path)?.[1];
+  // Back, or a remembered place, can still lead to the old address.
+  useEffect(() => { if (oldEvidence(path)) redirect(evidenceAddress(search)); }, [path, search]);
 
   // Retained for the highlight geometry check. It is not linked from the app.
   if (path === "/spike") {
@@ -85,12 +94,11 @@ function App() {
         openHighlight={new URLSearchParams(search).get("highlight") ?? undefined} />
     </div>
   );
-  if (path === "/evidence") screen = <Evidence key={visit} />;
   if (path === "/notes") screen = <Notes key={visit} />;
   if (path === "/settings") screen = <Settings />;
   if (path === "/usage") screen = <Usage />;
   if (path === "/literature") screen = <Literature key={search} />;
-  if (path === "/projects" || projectId) screen = <Projects projectId={projectId} tab={new URLSearchParams(search).get("tab")} />;
+  if (path === "/projects" || oldEvidence(path) || projectId) screen = <Projects projectId={projectId} tab={new URLSearchParams(search).get("tab")} />;
 
   return (
     <Shell path={path}>

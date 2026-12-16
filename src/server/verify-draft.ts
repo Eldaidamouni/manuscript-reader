@@ -1,7 +1,8 @@
+import { citekeyPattern, citekeysIn } from "../shared/citations";
 import type { DraftIssue } from "../shared/projects";
 import { splitSentences } from "./model-text";
 
-export const citekey = /(?<![\p{L}\p{N}_@])@([a-z0-9][a-z0-9_.-]*)/giu;
+export const citekey = citekeyPattern;
 const noteReference = /\[note:([a-z0-9_-]+)\]/giu;
 export const numeral = /(?<![\p{L}\p{N}.])[+-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/gu;
 
@@ -14,18 +15,19 @@ function sentenceSpans(text: string) {
     .map(({ segment }) => segment.trim()).filter((sentence) => /[\p{L}\p{N}]/u.test(sentence));
 }
 
-export function draftCitekeys(text: string) {
-  return [...text.matchAll(citekey)].map((match) => match[1].replace(/\.+$/u, ""));
-}
+export const draftCitekeys = citekeysIn;
+
+/** A numbered citation from an uploaded Word file, marked in the text (M58): "[unlinked reference 12]", "[unlinked reference 1-3]". */
+export const unlinkedReference = /\[unlinked reference \d[\d\s,–—-]*\]/gu;
 
 export function sourceNumbers(text: string) {
-  const prose = text.normalize("NFKC").replace(/−/gu, "-").replace(citekey, "")
+  const prose = text.normalize("NFKC").replace(/−/gu, "-").replace(citekey, "").replace(unlinkedReference, "")
     .replace(/\]\(https?:\/\/[^)]*\)/giu, "]");
   return [...prose.matchAll(numeral)].map((match) => match[0].replace(/,/gu, "").toLowerCase());
 }
 
 /** PDF text can print a gap beside a decimal point or a thousands comma, as in "0. 87" or a line break after "0.", or a minus sign apart from its number. */
-const joinedNumbers = (text: string) => text.replace(/(\d)\s?([.,])\s?(?=\d)/gu, "$1$2")
+export const joinedNumbers = (text: string) => text.replace(/(\d)\s?([.,])\s?(?=\d)/gu, "$1$2")
   .replace(/[\u2212\u0000-\u0008\u000e-\u001f]\s{0,2}(?=\d)/gu, "-");
 
 /** A highlighted passage: the paper's own words, under the paper's citation key. */
@@ -151,13 +153,24 @@ function drawnFromCited(sentence: Set<string>, parts: { cited: boolean; words: S
 const pandocCitation = /\[[^\]]*@[^\]]*\]/gu;
 const quotation = /\u201c[^\u201d]*\u201d|"[^"]*"/gu;
 
+/** A passage prepared for the wording checks: its runs of eight words, and its sentences marked when they cite elsewhere. */
+export function passageEvidence(key: string | null, quote: string) {
+  return { citekey: key, runs: wordRuns(plainWords(withoutMarkers(quote).text)), parts: passageParts(quote) };
+}
+
+/** A written sentence prepared for the wording checks. Citations and wording in quotation marks are not its own words. */
+export function sentenceWording(sentence: string) {
+  const own = sentence.replace(pandocCitation, " ").replace(citekey, " ").replace(quotation, " ");
+  const words = contentWords(own);
+  return {
+    runs: wordRuns(plainWords(own)),
+    drawnFrom: (parts: { cited: boolean; words: Set<string> }[]) => drawnFromCited(words, parts),
+  };
+}
+
 export function verifyDraft(markdown: string, evidence: { citekeys: string[]; texts: string[]; passages?: PassageEvidence[] }): DraftIssue[] {
   const allowedKeys = new Set(evidence.citekeys);
-  const passages = (evidence.passages ?? []).map(({ citekey: key, quote }) => ({
-    citekey: key,
-    runs: wordRuns(plainWords(withoutMarkers(quote).text)),
-    parts: passageParts(quote),
-  }));
+  const passages = (evidence.passages ?? []).map(({ citekey: key, quote }) => passageEvidence(key, quote));
   // A gap between digits, as in "2.0 9", could be two numbers, so it is not joined.
   const allowedNumbers = new Set(evidence.texts.flatMap((text) => [...sourceNumbers(text), ...sourceNumbers(joinedNumbers(text))]));
   const issues: DraftIssue[] = [];
@@ -178,13 +191,11 @@ export function verifyDraft(markdown: string, evidence: { citekeys: string[]; te
       }
     }
     // Wording in quotation marks is a marked quotation, not copying.
-    const own = sentence.replace(pandocCitation, " ").replace(citekey, " ").replace(quotation, " ");
-    const runs = wordRuns(plainWords(own));
-    if (passages.some((passage) => [...runs].some((run) => passage.runs.has(run)))) {
+    const wording = sentenceWording(sentence);
+    if (passages.some((passage) => [...wording.runs].some((run) => passage.runs.has(run)))) {
       issues.push({ code: "close-wording", text: sentence, message: "Close to the paper's wording. Rephrase before using." });
     }
-    const words = contentWords(own);
-    if (passages.some((passage) => passage.citekey && keys.has(passage.citekey) && drawnFromCited(words, passage.parts))) {
+    if (passages.some((passage) => passage.citekey && keys.has(passage.citekey) && wording.drawnFrom(passage.parts))) {
       issues.push({ code: "secondary-citation", text: sentence, message: "The paper cites another source for this. Cite the original if you use it." });
     }
   }

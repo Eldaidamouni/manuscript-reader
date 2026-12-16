@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { referenceDetailsSchema } from "./references";
 
 export const pmidSchema = z.string().regex(/^\d{1,12}$/);
 export const literatureContextSchema = z.object({
@@ -26,6 +27,9 @@ export const pubMedRecordSchema = z.object({
   abstract: z.string().nullable(),
   doi: z.string().nullable(),
   pmcid: z.string().nullable(),
+  ...referenceDetailsSchema.shape,
+  /** PubMed's publication types. Records saved before Reader kept them have none. */
+  publicationTypes: z.array(z.string()).default([]),
 });
 
 export const literatureResultSchema = pubMedRecordSchema.extend({
@@ -50,7 +54,7 @@ export const literatureSearchSchema = z.object({
   id: z.ulid(),
   query: z.string(),
   question: z.string(),
-  source: z.enum(["pubmed", "similar", "project"]),
+  source: z.enum(["pubmed", "similar", "project", "evidence"]),
   context: literatureContextSchema.nullable(),
   results: z.array(literatureResultSchema),
   summary: literatureSummarySchema.nullable(),
@@ -96,7 +100,8 @@ export const projectPdfsSchema = z.object({
   available: z.boolean(),
 });
 
-export type PubMedRecord = z.infer<typeof pubMedRecordSchema>;
+/** A PubMed record. Parsed records always list their publication types; records saved before Reader kept them do not. */
+export type PubMedRecord = z.input<typeof pubMedRecordSchema>;
 export type LiteratureContext = z.infer<typeof literatureContextSchema>;
 export type LiteratureSearch = z.infer<typeof literatureSearchSchema>;
 export type LiteratureSummary = z.infer<typeof literatureSummarySchema>;

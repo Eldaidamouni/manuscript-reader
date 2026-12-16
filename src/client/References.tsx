@@ -8,7 +8,7 @@ import {
   zoteroCollectionsSchema,
   zoteroImportResultSchema,
 } from "../shared/references";
-import type { ReferenceMetadata, ReferenceResolve, ZoteroCollection } from "../shared/references";
+import type { ReferenceDetailField, ReferenceMetadata, ReferenceResolve, ZoteroCollection } from "../shared/references";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 import "./references.css";
 
@@ -54,7 +54,8 @@ export function ResolveReference({ resolved }: { resolved: (paper: Paper) => voi
   );
 }
 
-type MetadataDraft = Record<keyof ReferenceMetadata, string>;
+// The form does not show volume, issue, pages or the journal abbreviation, so saving it keeps them as they are.
+type MetadataDraft = Record<Exclude<keyof ReferenceMetadata, ReferenceDetailField>, string>;
 
 export function ReferenceFields({ draft, disabled, change }: {
   draft: MetadataDraft;

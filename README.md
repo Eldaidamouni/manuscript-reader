@@ -30,9 +30,9 @@ Choose **Add paper**, or drop a PDF or Word (.docx) file anywhere in the window.
 
 Point at a citation or a table number to preview it, click to go there, and use **Back** to return. The toolbar also lists the paper's figures and tables and opens a second view of the same paper. Mark text as a highlight, underline, or strikethrough. Turn on highlighter mode in the toolbar to mark each selection at once. **Copy with citation** copies a passage with its study and page. Bookmark pages, zoom, or read in full screen from the same toolbar. Click a highlight to change its color or style, add a note, ask AI, or remove it. **Undo** and **Redo** above the paper, or Command-Z and Shift-Command-Z, step through highlight changes made since the tab was opened.
 
-**Evidence table** compares the saved Summary values of your papers, for the whole library or one project. Click a cell to check its quotes and confirm it. **Fill blank cells** asks Claude to read the papers after showing the likely cost. Export the table to Excel or Word; values you have not confirmed are marked.
+A project has four tabs: **Papers**, **Evidence table**, **Write**, and **Ask AI**. Write is the manuscript as one page, with the headings Introduction, Methods, Results and Discussion. It saves itself as you type, and **History** keeps earlier copies of the page to restore. The notes from the project’s papers are beside it: tick notes or papers and choose **Draft a paragraph**, or select text and choose **Revise with Claude** (⌘J). Claude’s text waits in a grey block with its citations until you press **Keep** or **Replace**, and Undo takes it back. In your Methods and Results Claude may only reword, and only after you allow it to read them (Edit project). When you write a note on a paper that is in a project, Reader asks once whether to draft a paragraph from it.
 
-A project has four tabs: **Papers**, **Evidence table**, **Write**, and **Ask AI**. Write shows the outline, the paragraph you are working on, and the notes from the project’s papers.
+The **Evidence table** tab compares the saved Summary values of the project's papers. A line above it says how many papers Claude has read, and how many have no PDF. A cell shows Claude's short form of a value; click it to see the whole value, check its quotes and confirm it. **Fill blank cells** asks Claude to read the papers after showing the likely cost. Each read fills every column, including **What it studies**, and replaces Claude's earlier unchecked values; checked and removed values stay. A row's ⋯ menu can read one paper again. A paper without a PDF is read from its abstract for fewer columns; its row says **Abstract only**, each of its values says **From the abstract**, and it has **Add PDF** (click, or drop the file on it) and, when there is one, **Open free copy**. When the PDF arrives, the table offers to read the paper again from its full text. Export the table to Excel or Word; values you have not confirmed are marked, and so are values from an abstract. Each project keeps its own columns.
 
 **Notes** lists every note, including those attached to papers. Search it, filter by paper, project, or tag, and open a note's highlight in its paper.
 
@@ -68,7 +68,7 @@ To import a collection, allow other applications to communicate with Zotero in Z
 
 ## Manuscript projects
 
-Use **Projects** to add papers, build an outline, and assign notes to outline points. Review suggested fields in each paper's **Summary** tab. A paragraph draft uses its assigned notes and confirmed summary fields and shows any unsupported citations or numbers.
+Use **Projects** to add papers and write the manuscript on the Write tab. Cite a paper as `[@citekey]`; until citation numbers come, the page shows each citation as author and year, and the References list under the page is numbered. **Checks** under the page list sentences that need a citation and numbers that are not in the cited papers' evidence. Review suggested fields in each paper's **Summary** tab.
 
 Export a project as Markdown, BibTeX, and Word with AMA or Vancouver citations. The Markdown and bibliography are available when Pandoc is missing.
 

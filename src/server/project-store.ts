@@ -6,7 +6,7 @@ import type { DraftIssue, OutlineNode, Project, ProjectDetails } from '../shared
 import type { ReaderDatabase } from './database'
 import { findPaper, listNotesForPapers, listPapers } from './library-store'
 import { ReaderError } from './reader-error'
-import { draftVersions, highlights, notes, outlineNodes, outlineNotes, projectAnswers, projectPapers, projects } from './schema'
+import { draftVersions, highlights, notes, outlineNodes, outlineNotes, papers, projectAnswers, projectPapers, projects } from './schema'
 import { readConfirmedSummary } from './summary-store'
 import { verifyDraft } from './verify-draft'
 
@@ -48,13 +48,50 @@ export function readProjectPapers(db: ReaderDatabase, id: string) {
   return listPapers(db, { q: '', tag: '', projectId: id })
 }
 
+/** The citation keys of the project's papers that are in Recently deleted. They stay linked to the project until purged. */
+export function deletedProjectCitekeys(db: ReaderDatabase, id: string) {
+  const rows = db.select({ id: papers.id, citekey: papers.citekey }).from(projectPapers)
+    .innerJoin(papers, eq(papers.id, projectPapers.paperId))
+    .where(and(eq(projectPapers.projectId, id), isNotNull(papers.deletedAt), isNotNull(papers.citekey))).all()
+  return new Map(rows.map(({ id: paperId, citekey }) => [citekey as string, paperId]))
+}
+
+/** The project's papers in its evidence table: not deleted, and not left out of the table. */
+export function tablePapers(db: ReaderDatabase, id: string) {
+  const leftOut = new Set(db.select({ id: projectPapers.paperId }).from(projectPapers)
+    .where(and(eq(projectPapers.projectId, id), isNotNull(projectPapers.leftOutAt))).all().map((row) => row.id))
+  return readProjectPapers(db, id).filter((paper) => !leftOut.has(paper.id))
+}
+
+/** Papers left out of the evidence table. They stay in the project. */
+export function leftOutPapers(db: ReaderDatabase, id: string) {
+  const table = new Set(tablePapers(db, id).map((paper) => paper.id))
+  return readProjectPapers(db, id).filter((paper) => !table.has(paper.id))
+}
+
+/** Leave a paper out of the project's evidence table, or bring it back. False when the paper is not in the project. */
+export function setLeftOut(db: ReaderDatabase, id: string, paperId: string, leftOut: boolean) {
+  if (!findProject(db, id)) return false
+  return db.update(projectPapers).set({ leftOutAt: leftOut ? new Date() : null, updatedAt: new Date() })
+    .where(and(eq(projectPapers.projectId, id), eq(projectPapers.paperId, paperId))).run().changes > 0
+}
+
+/** How many projects (not deleted) each paper is in, so removing a value can say where else it shows. */
+export function projectCounts(db: ReaderDatabase, paperIds: string[]) {
+  if (!paperIds.length) return new Map<string, number>()
+  return new Map(db.select({ id: projectPapers.paperId, count: sql<number>`count(*)` }).from(projectPapers)
+    .innerJoin(projects, eq(projects.id, projectPapers.projectId))
+    .where(and(inArray(projectPapers.paperId, paperIds), isNull(projects.deletedAt)))
+    .groupBy(projectPapers.paperId).all().map(({ id, count }) => [id, count]))
+}
+
 export function projectPaperIds(db: ReaderDatabase, id: string) {
   return db.select({ id: projectPapers.paperId }).from(projectPapers)
     .where(eq(projectPapers.projectId, id)).all().map((row) => row.id)
 }
 
 /** The highlighted passages the notes are attached to: text only, never an area's picture or a removed highlight. */
-function notePassages(db: ReaderDatabase, highlightIds: string[]) {
+export function notePassages(db: ReaderDatabase, highlightIds: string[]) {
   if (!highlightIds.length) return new Map<string, { paperId: string; pageNumber: number; quote: string }>()
   const rows = db.select({ id: highlights.id, paperId: highlights.paperId, pageNumber: highlights.pageNumber, quote: highlights.quote })
     .from(highlights).where(and(inArray(highlights.id, highlightIds), eq(highlights.kind, 'text'), isNull(highlights.deletedAt))).all()
@@ -136,9 +173,13 @@ export function setProjectPapers(db: ReaderDatabase, id: string, selected: strin
     // A deleted paper keeps its place in the project in case it is restored.
     const removed = current.filter((paperId) => !desired.includes(paperId) && findPaper(tx, paperId))
     if (removed.length) {
-      const nodeIds = tx.select({ id: outlineNodes.id }).from(outlineNodes).where(eq(outlineNodes.projectId, id))
-      const removedNoteIds = tx.select({ id: notes.id }).from(notes).where(inArray(notes.paperId, removed))
-      tx.delete(outlineNotes).where(and(inArray(outlineNotes.nodeId, nodeIds), inArray(outlineNotes.noteId, removedNoteIds))).run()
+      // Once the project has its one page, the old outline is history and is only read, so its note links stay.
+      const folded = tx.select({ markdown: projects.manuscriptMd }).from(projects).where(eq(projects.id, id)).get()?.markdown != null
+      if (!folded) {
+        const nodeIds = tx.select({ id: outlineNodes.id }).from(outlineNodes).where(eq(outlineNodes.projectId, id))
+        const removedNoteIds = tx.select({ id: notes.id }).from(notes).where(inArray(notes.paperId, removed))
+        tx.delete(outlineNotes).where(and(inArray(outlineNotes.nodeId, nodeIds), inArray(outlineNotes.noteId, removedNoteIds))).run()
+      }
       tx.delete(projectPapers).where(and(eq(projectPapers.projectId, id), inArray(projectPapers.paperId, removed))).run()
     }
     const now = new Date()

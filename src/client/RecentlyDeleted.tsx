@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { deletedItemsSchema } from "../shared/library";
 import { libraryRequest } from "./libraryRequest";
-import { deletedKey, purgeDeleted, restoreDeletedPaper, restoreDeletedProject } from "./paperActions";
+import { CitedPaperError, deletedKey, purgeDeleted, restoreDeletedPaper, restoreDeletedProject } from "./paperActions";
 
 function DeletedItem({ kind, id, name, detail }: { kind: "papers" | "projects"; id: string; name: string; detail: string }) {
   const queryClient = useQueryClient();
@@ -10,16 +10,24 @@ function DeletedItem({ kind, id, name, detail }: { kind: "papers" | "projects"; 
   const restore = useMutation({
     mutationFn: () => kind === "papers" ? restoreDeletedPaper(queryClient, id) : restoreDeletedProject(queryClient, id),
   });
-  const purge = useMutation({ mutationFn: () => purgeDeleted(queryClient, kind, id) });
+  const purge = useMutation({ mutationFn: (confirm: boolean) => purgeDeleted(queryClient, kind, id, confirm) });
   const busy = restore.isPending || purge.isPending;
-  const error = restore.error ?? purge.error;
+  // A cited paper asks once more, with the count, before it goes for good.
+  const cited = purge.error instanceof CitedPaperError ? purge.error.message : null;
+  const error = restore.error ?? (cited ? null : purge.error);
   return (
     <li>
       <div><strong>{name}</strong><small>{detail}</small></div>
-      {asking ? (
+      {asking && cited ? (
+        <p className="deleted-actions" role="alert">
+          <span>{cited}</span>
+          <button type="button" className="text-action danger" disabled={busy} onClick={() => purge.mutate(true)}>Delete anyway</button>
+          <button type="button" className="text-action" disabled={busy} onClick={() => { purge.reset(); setAsking(false); }}>Keep</button>
+        </p>
+      ) : asking ? (
         <p className="deleted-actions">
           <span>This can’t be undone.</span>
-          <button type="button" className="text-action danger" disabled={busy} onClick={() => purge.mutate()}>Delete permanently</button>
+          <button type="button" className="text-action danger" disabled={busy} onClick={() => purge.mutate(false)}>Delete permanently</button>
           <button type="button" className="text-action" disabled={busy} onClick={() => setAsking(false)}>Keep</button>
         </p>
       ) : (

@@ -46,6 +46,13 @@ export function replaceUrl(url: string | URL) {
   }
 }
 
+/** Open another address in place of this one, as if it had been opened instead. */
+export function redirect(url: string) {
+  window.history.replaceState(null, "", url);
+  recordPlace();
+  window.dispatchEvent(new Event(changed));
+}
+
 const currentLocation = () => ({
   path: window.location.pathname.replace(/\/$/, "") || "/",
   search: window.location.search,

@@ -5,38 +5,37 @@ import { join } from "node:path";
 import { ulid } from "ulid";
 import { expect, it } from "vitest";
 import type { Paper } from "../../src/shared/library";
-import type { OutlineNode, ProjectDetails } from "../../src/shared/projects";
 import { createProjectPandoc } from "../../src/server/adapters/pandoc/draft";
-import { writeProjectExport } from "../../src/server/project-export";
+import { writeProjectExport, type ExportSource } from "../../src/server/project-export";
 
 function reference(citekey: string, title: string): Paper {
   return {
     id: ulid(), title, authors: ["Avery Example"], journal: "Fixture Journal", year: 2024,
     readStatus: "queued", aiPolicy: "local_only", hasTextLayer: false, pageCount: 0, sourceFormat: null, readingPosition: null, lastReadAt: null, bookmarks: [], openAccess: null, tags: [],
     fileSha256: null, doi: null, pmid: null, pmcid: null, abstract: null, citekey,
+    volume: null, issue: null, pages: null, journalAbbrev: null,
   };
 }
 
-function node(title: string, draftMd: string, position = 0, parentId: string | null = null): OutlineNode {
-  return { id: ulid(), parentId, title, position, draftMd, draftInstructions: null, issues: [], noteIds: [], version: 0 };
-}
-
-function fixture(cslStyle: ProjectDetails["cslStyle"]): ProjectDetails {
-  const section = node("Primary analyses", "The source supports the observation [@trial2024first].");
+// Since M53 an export reads the one manuscript: sections as "## ", a section's own headings as "### ".
+function fixture(cslStyle: ExportSource["cslStyle"]): ExportSource {
   return {
-    id: ulid(), name: "Draft manuscript", targetJournal: null, cslStyle,
+    id: ulid(), name: "Draft manuscript", cslStyle, warningCount: 0,
     papers: [
       reference("trial2024first", "Retained Primary Cohort"),
       reference("trial2024second", "Retained Secondary Cohort"),
       reference("trial2024excluded", "Excluded Unused Cohort"),
     ],
-    notes: [],
-    nodes: [
-      node("Additional analyses", "A second source adds context [@trial2024second].", 2),
-      section,
-      node("Sensitivity check", "The first source supports this as well [@trial2024first].", 0, section.id),
-      node("Source syntax", "This escaped marker remains literal: `[@trial2024excluded]`.", 1),
-    ],
+    markdown: [
+      "## Primary analyses",
+      "The source supports the observation [@trial2024first].",
+      "### Sensitivity check",
+      "The first source supports this as well [@trial2024first].",
+      "## Source syntax",
+      "This escaped marker remains literal: `[@trial2024excluded]`.",
+      "## Additional analyses",
+      "A second source adds context [@trial2024second].",
+    ].join("\n\n") + "\n",
   };
 }
 
@@ -78,12 +77,10 @@ it.each(["ama", "vancouver"] as const)("writes a %s Word bibliography with one e
 it("writes plain files when Pandoc is missing and preserves draft verification warnings", async () => {
   await withDir(async (root) => {
     const project = fixture("ama");
-    project.nodes[0].issues = [{
-      code: "unsupported-number", text: "99", message: "The evidence does not contain 99.",
-    }];
+    project.warningCount = 1;
     const exported = await writeProjectExport(root, project, createProjectPandoc(join(root, "missing-pandoc")));
     expect(exported.files).toEqual(["draft.md", "references.bib"]);
-    expect(exported.warning).toContain("The draft has verification warnings.");
+    expect(exported.warning).toContain("The manuscript has 1 check warning. Review it in Reader.");
     expect(exported.warning).toContain("Install Pandoc");
     const directory = join(root, "exports", project.id, exported.id);
     expect((await readdir(directory)).sort()).toEqual(["draft.md", "references.bib"]);
@@ -91,4 +88,12 @@ it("writes plain files when Pandoc is missing and preserves draft verification w
     expect(bib).toContain("Retained Secondary Cohort");
     expect(bib).not.toContain("Excluded Unused Cohort");
   });
+});
+
+it("names a download after a long project name with emoji without breaking a character", async () => {
+  const { contentDisposition } = await import("../../src/server/project-export");
+  const name = "a".repeat(149) + "\u{1F600}\u{1F600}";
+  const header = contentDisposition(name, ".docx");
+  expect(header).toContain(`filename="${"a".repeat(149)}.docx"`);
+  expect(decodeURIComponent(header.split("filename*=UTF-8''")[1])).toBe("a".repeat(149) + "\u{1F600}.docx");
 });

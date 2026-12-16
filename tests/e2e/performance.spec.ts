@@ -133,12 +133,16 @@ test("long lists draw in parts and still reach the last paper", async ({ page })
     reader = await startReader(dir);
     const { url } = reader;
     const total = 230;
+    const paperIds: string[] = [];
     for (let index = 0; index < total; index += 1) {
       const response = await page.request.post(url + "/api/references", { headers: { Origin: url }, data: {
         title: `Cohort number ${String(index).padStart(3, "0")}`, authors: [`Author${String(index).padStart(3, "0")}`], journal: null, year: 2000, doi: null, pmid: null, pmcid: null, abstract: null,
       } });
       expect(response.ok()).toBe(true);
+      paperIds.push((await response.json() as { id: string }).id);
     }
+    const project = await (await page.request.post(url + "/api/projects", { headers: { Origin: url }, data: { name: "Long", targetJournal: null, cslStyle: "ama" } })).json() as { id: string };
+    expect((await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers: { Origin: url }, data: { paperIds } })).ok()).toBe(true);
     await page.goto(url + "/library");
     const rows = page.locator(".paper-row");
     await expect(page.getByText(`${total} papers`)).toBeVisible();
@@ -152,7 +156,7 @@ test("long lists draw in parts and still reach the last paper", async ({ page })
     await page.getByRole("searchbox", { name: "Search library" }).fill("number 229");
     await expect(rows).toHaveCount(1);
 
-    await page.goto(url + "/evidence");
+    await page.goto(`${url}/projects/${project.id}?tab=evidence`);
     const studies = page.getByRole("rowheader");
     await expect(studies.first()).toBeVisible();
     expect(await studies.count()).toBeLessThan(total);

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ulid } from "ulid";
-import type { Paper } from "../shared/library";
+import type { Note, Paper } from "../shared/library";
 import { filterNotes, noPaper, noteEntrySchema, noteFilterKeys, readNoteFilters } from "../shared/notes";
 import type { NoteEntry, NoteFilters } from "../shared/notes";
 import { studyLabel } from "../shared/passages";
@@ -15,6 +15,7 @@ import { swatches } from "./MarkerTool";
 import { navigate, replaceUrl } from "./navigation";
 import { isBlank, loadEveryDraft } from "./noteEdits";
 import type { WrittenNote } from "./noteEdits";
+import DraftOffer, { draftOffers } from "./DraftOffer";
 import { NoteContent, noteLabels, NoteMenu, NoteNotice, savingLabel, showsQuote, type NoteParts } from "./NoteParts";
 import { useNoteWriting } from "./noteWriting";
 import PaperPicker from "./PaperPicker";
@@ -88,7 +89,11 @@ export default function Notes() {
     if (chosen) query.set("note", chosen);
     replaceUrl(query.size ? `/notes?${query}` : "/notes");
   }, [active, chosen]);
-  const { store, notes: written, start, openId, problem, notice, partsOf } = useNoteWriting(notes.data ?? noNotes);
+  // "Draft a paragraph from this note?" once per note written on a paper that is in a project (M57).
+  const [offer, setOffer] = useState<Note | null>(null);
+  const { store, notes: written, start, openId, problem, notice, partsOf } = useNoteWriting(notes.data ?? noNotes, undefined, (note) => {
+    if (note.paperId && !draftOffers.offered(note.id)) setOffer(note);
+  });
   const loaded = useRef(false);
   // Home leads here with ?new. The address loses it at once, so that a reload does not start another note.
   const [wantsNew] = useState(() => new URLSearchParams(window.location.search).has("new"));
@@ -189,6 +194,10 @@ export default function Notes() {
       )}
       {problem && <p role="alert" className="reading-error">{problem}</p>}
       {notice && <NoteNotice {...notice} />}
+      {offer && offer.id !== openId && (
+        <DraftOffer key={offer.id} note={offer} done={() => setOffer(null)}
+          save={async () => { await store.save(offer.id); return !store.current()[offer.id]; }} />
+      )}
       {all.length > 0 && (
         <div className="notes-columns">
           <ul className="notes-index" aria-label="All notes">

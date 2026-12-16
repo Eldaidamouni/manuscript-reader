@@ -1,0 +1,1 @@
+ALTER TABLE `project_papers` ADD `left_out_at` integer;

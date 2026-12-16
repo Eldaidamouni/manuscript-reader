@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifyDraft, verifyProjectAnswer } from "../../src/server/verify-draft";
+import { sourceNumbers, verifyDraft, verifyProjectAnswer } from "../../src/server/verify-draft";
 
 const evidence = {
   citekeys: ["gomez2024effect", "hu2024effect-2"],
@@ -36,5 +36,12 @@ describe("manuscript verification", () => {
     expect(verifyProjectAnswer(`The assigned note describes follow-up [note:${note}].`, [note])).toEqual([]);
     expect(verifyProjectAnswer(`The note shows no effect [note:${unknown}]. A separate sentence claims benefit.`, [note]))
       .toEqual([expect.objectContaining({ code: "unknown-note" }), expect.objectContaining({ code: "missing-note" })]);
+  });
+});
+
+describe("unlinked references from an uploaded Word file (M58)", () => {
+  it("reads no number inside \"[unlinked reference N]\", as with a citekey", () => {
+    expect(sourceNumbers("We followed a protocol [unlinked reference 12].")).toEqual([]);
+    expect(sourceNumbers("Prior work agrees.[unlinked reference 1-3] Grouped [unlinked reference 3, 4] and 45 (12).")).toEqual(["45", "12"]);
   });
 });

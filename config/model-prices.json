@@ -4,6 +4,11 @@
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
   "checkedOn": "2026-12-11",
   "cacheWriteMultiplier": 1.25,
+  "tasks": {
+    "paper_summary": { "maxOutputTokens": 8000, "effort": "low", "expectedOutputTokens": 5000 },
+    "paper_summary_abstract": { "maxOutputTokens": 4000, "effort": "low", "expectedOutputTokens": 2000 },
+    "project_synthesis": { "maxOutputTokens": 6000, "effort": "low", "expectedOutputTokens": 2000 }
+  },
   "models": [
     { "id": "claude-opus-5-5", "name": "Claude Opus 5.5", "offered": true, "input": 4, "cacheRead": 0.2, "output": 20 },
     { "id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5", "offered": true, "input": 2, "cacheRead": 0.1, "output": 10 },

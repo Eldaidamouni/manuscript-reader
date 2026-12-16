@@ -27,7 +27,7 @@ function withResults(db: ReaderDatabase, rows: (typeof searches.$inferSelect)[])
   const inLibrary = libraryMatcher(db)
   const grouped = new Map<string, LiteratureSearch['results']>()
   for (const { searchId, record, rank, addedPaperId, reason } of resultRows) {
-    const result = { ...record, rank, reason, addedPaperId: addedPaperId && findPaper(db, addedPaperId) ? addedPaperId : inLibrary(record) }
+    const result = { ...record, publicationTypes: record.publicationTypes ?? [], rank, reason, addedPaperId: addedPaperId && findPaper(db, addedPaperId) ? addedPaperId : inLibrary(record) }
     const group = grouped.get(searchId)
     if (group) group.push(result)
     else grouped.set(searchId, [result])
@@ -47,9 +47,10 @@ export function listSearches(db: ReaderDatabase, paperId?: string, highlightId?:
   return withResults(db, rows)
 }
 
-/** The latest article search of a project. */
-export function projectSearch(db: ReaderDatabase, projectId: string) {
-  const row = db.select().from(searches).where(eq(searches.projectId, projectId)).orderBy(desc(searches.createdAt), desc(searches.id)).get()
+/** The latest search of a project: Find articles by default, or a search for stronger evidence. */
+export function projectSearch(db: ReaderDatabase, projectId: string, source: 'project' | 'evidence' = 'project') {
+  const row = db.select().from(searches).where(and(eq(searches.projectId, projectId), eq(searches.source, source)))
+    .orderBy(desc(searches.createdAt), desc(searches.id)).get()
   return row ? withResults(db, [row])[0] : null
 }
 

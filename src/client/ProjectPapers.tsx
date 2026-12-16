@@ -3,13 +3,13 @@ import { Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { paperSchema } from "../shared/library";
 import type { Paper } from "../shared/library";
-import { projectDetailsSchema } from "../shared/projects";
+import { citedPapersAnswerSchema, projectDetailsSchema } from "../shared/projects";
 import type { ProjectDetails } from "../shared/projects";
 import { projectPdfsSchema } from "../shared/literature";
 import { accepted, ImportFiles, paperFiles } from "./AddPaper";
 import Dialog from "./Dialog";
 import { readStatusLabels } from "./labels";
-import { libraryJson, libraryRequest } from "./libraryRequest";
+import { fetchReader, libraryJson, libraryRequest } from "./libraryRequest";
 import { rememberList } from "./openedFrom";
 import ProjectFinder from "./ProjectFinder";
 
@@ -17,6 +17,27 @@ const maxPapers = 2_000;
 
 function savePapers(projectId: string, paperIds: string[]) {
   return libraryRequest(`/api/projects/${projectId}/papers`, projectDetailsSchema, libraryJson("PUT", { paperIds }));
+}
+
+/**
+ * Remove a paper from the project. When Write cites it, Reader asks first: the answer is how many places cite it,
+ * and nothing is changed until the owner confirms.
+ */
+async function removePaper(project: ProjectDetails, paper: Paper, confirm: boolean): Promise<ProjectDetails | { citedCount: number }> {
+  const paperIds = project.papers.filter(({ id }) => id !== paper.id).map(({ id }) => id);
+  const response = await fetchReader(`/api/projects/${project.id}/papers`, libraryJson("PUT", { paperIds, confirm }));
+  if (response.status === 409) {
+    const asked = citedPapersAnswerSchema.safeParse(await response.json().catch(() => undefined));
+    if (asked.success) return { citedCount: asked.data.cited.find(({ paperId }) => paperId === paper.id)?.citedCount ?? 1 };
+  }
+  const data: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const error = typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : null;
+    throw new Error(error ?? "Reader could not remove this paper.");
+  }
+  const parsed = projectDetailsSchema.safeParse(data);
+  if (!parsed.success) throw new Error("Reader received an unexpected response. Try again.");
+  return parsed.data;
 }
 
 function authorLine(authors: string[]) {
@@ -155,17 +176,17 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
   const [fileError, setFileError] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
   const listed = onlyMissing && project.papers.some(({ fileSha256 }) => !fileSha256) ? project.papers.filter(({ fileSha256 }) => !fileSha256) : project.papers;
+  const [asking, setAsking] = useState<{ paper: Paper; citedCount: number } | null>(null);
   const remove = useMutation({
-    mutationFn: (paper: Paper) => savePapers(project.id, project.papers.filter(({ id }) => id !== paper.id).map(({ id }) => id)),
-    onSuccess: onSave,
+    mutationFn: ({ paper, confirm }: { paper: Paper; confirm: boolean }) => removePaper(project, paper, confirm),
+    onSuccess: (result, { paper }) => {
+      if ("citedCount" in result) setAsking({ paper, citedCount: result.citedCount });
+      else {
+        setAsking(null);
+        onSave(result);
+      }
+    },
   });
-  function confirmRemoval(paper: Paper) {
-    const notes = new Set(project.notes.filter(({ paperId }) => paperId === paper.id).map(({ id }) => id));
-    const assigned = new Set(project.nodes.flatMap(({ noteIds }) => noteIds.filter((id) => notes.has(id)))).size;
-    if (!assigned || window.confirm(`Remove this paper from the project? ${assigned === 1 ? "1 note" : `${assigned} notes`} from it will also leave the outline. The paper stays in your library.`)) {
-      remove.mutate(paper);
-    }
-  }
 
   function choose(files: FileList | null) {
     if (!files?.length) return;
@@ -193,7 +214,7 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
       {project.papers.length === 0 && (
         <div className="empty-state">
           <h2>No papers yet</h2>
-          <p>Find articles on PubMed, or add papers you already have. Their notes and summaries then appear in the other tabs.</p>
+          <p>Find articles on PubMed, or add papers you already have. Their summaries then appear in the Evidence table tab, and their notes under Write.</p>
         </div>
       )}
       <MissingPdfs project={project} choose={choose} error={fileError} only={onlyMissing} setOnly={setOnlyMissing} />
@@ -214,10 +235,25 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
             <span className="paper-row-year">{paper.year}</span>
             <span className="status-label" data-status={paper.readStatus}>{readStatusLabels[paper.readStatus]}</span>
             <button type="button" className="icon-action" aria-label={`Remove ${paper.title} from project`} title="Remove from project"
-              disabled={remove.isPending} onClick={() => confirmRemoval(paper)}><X size={16} /></button>
+              disabled={remove.isPending} onClick={() => remove.mutate({ paper, confirm: false })}><X size={16} /></button>
           </li>
         ))}
       </ul>
+      {asking && (
+        <Dialog title="Remove a cited paper?" close={() => setAsking(null)} busy={remove.isPending}>
+          <p>
+            <strong>Cited {asking.citedCount === 1 ? "once" : `${asking.citedCount} times`} in Write.</strong>{" "}
+            Removing “{asking.paper.title}” from the project leaves {asking.citedCount === 1 ? "that citation" : "those citations"} without
+            a number, shown as a red “?”. Click the “?” to add the paper back.
+          </p>
+          {remove.isError && <p role="alert" className="reading-error">{remove.error.message}</p>}
+          <div className="dialog-actions">
+            <button type="button" className="secondary-action" disabled={remove.isPending} onClick={() => setAsking(null)}>Keep</button>
+            <button type="button" className="primary-action" disabled={remove.isPending}
+              onClick={() => remove.mutate({ paper: asking.paper, confirm: true })}>Remove anyway</button>
+          </div>
+        </Dialog>
+      )}
       {chosen && <ImportFiles files={chosen.files} note={chosen.note} project={project} close={() => setChosen(null)} />}
       {adding && <AddPapers project={project} onSave={onSave} close={() => setAdding(false)} />}
     </section>

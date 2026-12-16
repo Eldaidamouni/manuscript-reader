@@ -3,12 +3,88 @@ import { LlmProviderError, outputLimit, type LlmProvider } from "./types";
 
 const fixtureQuote = "on long-term prognosis of elderly";
 
+type FakeUnit = { citekey: string; text: string; passage?: { quote: string } };
+const payloadOf = <Value>(prompt: string) => JSON.parse(prompt.slice(prompt.indexOf("\n") + 1)) as Value;
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * Claude drafting in the page (M57). It writes from the first unit, so tests can see what arrived. Its bad cases:
+ * "no-finding-fixture" gives NO_FINDING, "unsupported-fixture" cites a key and a number never sent, and
+ * "uncited-fixture" adds a sentence without a citation.
+ */
+function manuscriptDraft(prompt: string) {
+  const { units, previous } = payloadOf<{ units: FakeUnit[]; previous?: string }>(prompt);
+  const texts = units.map(({ text, passage }) => [text, passage?.quote ?? ""].join(" ")).join(" ");
+  if (/no-finding-fixture/.test(texts)) return "NO_FINDING";
+  if (/unsupported-fixture/.test(texts)) return "The reported estimate was 987654 [@unassigned-fixture].";
+  const first = units[0];
+  const values = first ? [...new Set(sourceNumbers([first.text, first.passage?.quote ?? ""].join(" ")))] : [];
+  let text = values.length ? `Reported values included ${values.join(" and ")} [@${first.citekey}].` : `The cited work addresses this point [@${first?.citekey}].`;
+  if (/uncited-fixture/.test(texts)) text += " An uncited claim followed.";
+  return previous ? `In brief, ${lowerFirst(text)}` : text;
+}
+
+/**
+ * Claude revising a selection (M57). Rewording puts "Put simply," first; asked to "round", it rounds numbers to one
+ * decimal and drops citations, which the reword guard must report. An evidence revision adds a sentence citing the
+ * first unit; asked for "unsupported-fixture", it cites a key and a number never sent.
+ */
+function manuscriptRevision(prompt: string) {
+  const { mode, selection, instructions = "", units = [] } = payloadOf<{ mode: string; selection: string; instructions?: string; units?: FakeUnit[] }>(prompt);
+  if (mode === "reword") {
+    if (/round/i.test(instructions)) {
+      return selection.replace(/\d+\.\d{2,}/g, (value) => String(Number(value).toFixed(1))).replace(/\s*\[@[^\]]*\]/g, "");
+    }
+    return `Put simply, ${lowerFirst(selection)}`;
+  }
+  if (/unsupported-fixture/.test(instructions)) return `${selection} The estimate was 987654 [@unassigned-fixture].`;
+  return units[0] ? `${selection} This held across studies [@${units[0].citekey}].` : selection;
+}
+
+/**
+ * Claude planning a section (M59): one paragraph per unit, in the order sent, saying the unit's first sentence. With
+ * the owner's results sent, each paragraph compares them with its paper. Its bad cases, when a unit holds
+ * "plan-bad-fixture": a paragraph using a unit never sent, one with a number in no unit, and comparisons with a paper
+ * never sent and with a number in no unit.
+ */
+function manuscriptPlan(prompt: string) {
+  const { units, ownResults } = payloadOf<{ units: (FakeUnit & { unitId: string; paper: string })[]; ownResults?: string }>(prompt);
+  const unknown = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const items: { says: string; unitIds: string[]; comparisons?: { paper: string; relation: string; detail?: string }[] }[] = units.map((unit, index) => ({
+    says: unit.text.split(/(?<=\.)\s/u)[0].slice(0, 160),
+    unitIds: [unit.unitId],
+    ...ownResults && { comparisons: [{ paper: unit.paper, relation: index % 2 ? "differs" : "consistent", detail: index % 2 ? "older patients" : "" }] },
+  }));
+  const first = units[0];
+  if (first && units.some(({ text }) => /plan-bad-fixture/.test(text))) {
+    items.push({ says: "A paragraph from a note never sent.", unitIds: [unknown] });
+    items.push({ says: "Risk was 987654 times higher.", unitIds: [first.unitId] });
+    items[0].unitIds.push(unknown);
+    items[0].comparisons = [
+      ...items[0].comparisons ?? [],
+      { paper: unknown, relation: "consistent", detail: "" },
+      { paper: first.paper, relation: "differs", detail: "in 987654 people" },
+    ];
+  }
+  return "Here is the plan:\n```json\n" + JSON.stringify({ items }) + "\n```";
+}
+
 function scriptedAnswer(prompt: string): string {
-  if (prompt.startsWith("TASK: PAPER_SUMMARY")) {
+  // Checked before the full read, whose task name it starts with. The second quote is not in any abstract, so Reader drops it.
+  if (prompt.startsWith("TASK: PAPER_SUMMARY_ABSTRACT")) {
     return JSON.stringify({ fields: { studyDesign: {
-      value: "retrospective cohort study", evidence: [{ quote: "retrospective cohort study", pageNumber: 1 }],
+      value: "retrospective cohort study", brief: "Retrospective cohort",
+      evidence: [{ quote: "retrospective cohort study" }, { quote: "purple bicycles predict cardiac survival" }],
     } } });
   }
+  if (prompt.startsWith("TASK: PAPER_SUMMARY")) {
+    return JSON.stringify({ fields: { studyDesign: {
+      value: "retrospective cohort study", brief: "Retrospective cohort", evidence: [{ quote: "retrospective cohort study", pageNumber: 1 }],
+    } } });
+  }
+  if (prompt.startsWith("TASK: MANUSCRIPT_DRAFT\n")) return manuscriptDraft(prompt);
+  if (prompt.startsWith("TASK: MANUSCRIPT_REVISE\n")) return manuscriptRevision(prompt);
+  if (prompt.startsWith("TASK: MANUSCRIPT_PLAN\n")) return manuscriptPlan(prompt);
   if (prompt.startsWith("TASK: DRAFT_PARAGRAPH")) {
     if (/unsupported-fixture/i.test(prompt)) return "The reported estimate was 987654 [@unassigned-fixture].";
     // A revision begins "In brief," so tests can tell it from a fresh draft.
@@ -28,12 +104,41 @@ function scriptedAnswer(prompt: string): string {
     if (!quote && !/"fields"\s*:\s*\{"/.test(prompt) && !/"bodyMd"\s*:\s*"[^"]*\d/.test(prompt)) return "NO_FINDING";
     return key ? `The assigned evidence describes follow-up [@${key}].` : "The assigned evidence was insufficient.";
   }
+  if (prompt.startsWith("TASK: PROJECT_SYNTHESIS")) {
+    // One agreement Reader can check, citing the first two papers' design, and statements it must drop.
+    const [first, second] = [...new Set([...prompt.matchAll(/"paperId":"([0-9A-Z]{26})"/g)].map((match) => match[1]))];
+    const design = (paperId: string) => ({ paperId, field: "studyDesign" });
+    return JSON.stringify({
+      overview: "The papers share a design.",
+      agree: [
+        { text: "Both papers used a retrospective cohort design.", cites: [design(first), design(second)] },
+        { text: "Both enrolled 987654 adults.", cites: [design(first), design(second)] },
+        { text: "Both were cohort studies.", cites: [design(first), design("01ARZ3NDEKTSV4RRFFQ69G5FAV")] },
+        { text: "The design was retrospective.", cites: [design(first)] },
+        { text: "Every paper is relevant.", cites: [] },
+      ],
+      differ: [{ text: "One paper was larger.", reason: "", cites: [design(second)] }],
+    });
+  }
   if (prompt.startsWith("TASK: RANK_ARTICLES")) {
     const wanted = Number(/^Requested number: (\d+)$/m.exec(prompt)?.[1]);
     const pmids = [...prompt.matchAll(/^PMID (\d+)$/gm)].map((match) => match[1]);
     return JSON.stringify({ articles: ["999999999", ...pmids].slice(0, wanted + 1).map((pmid, index) => ({
       pmid, reason: index === 2 ? "It enrolled 987654 people." : "It studies the same exposure and outcome.",
     })) });
+  }
+  if (prompt.startsWith("TASK: RANK_STRONGER_EVIDENCE")) {
+    // An invented PMID first, a reason with a number no abstract has, and every article plus a repeat,
+    // more than the requested number, so the server's own limit is what keeps it to 5.
+    const pmids = [...prompt.matchAll(/^PMID (\d+)$/gm)].map((match) => match[1]);
+    return JSON.stringify({ articles: ["999999999", ...pmids, ...pmids.slice(0, 1)].map((pmid, index) => ({
+      pmid, reason: index === 2 ? "It pooled 987654 people." : "It is a larger study of the same exposure and outcome.",
+    })) });
+  }
+  if (prompt.startsWith("TASK: EVIDENCE_QUERY")) {
+    // The search repeats the claim it was given, so tests can see what reached the model.
+    const claim = /^Claim: (.*)$/m.exec(prompt)?.[1] ?? "";
+    return `(${claim}) AND (meta-analysis[pt] OR randomized controlled trial[pt])`;
   }
   if (prompt.startsWith("TASK: SUGGEST_PLACEMENT")) {
     const noteId = /"noteId"\s*:\s*"([^"]+)"/i.exec(prompt)?.[1];

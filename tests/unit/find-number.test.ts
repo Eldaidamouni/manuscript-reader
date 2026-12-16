@@ -3,7 +3,7 @@ import { findNumber, numberSource, ungrouped } from "../../src/server/find-numbe
 import { numberProblems, suggestionLabel } from "../../src/shared/projects";
 
 it.each([
-  // How some published PDFs print these numbers.
+  // How PDFs of the owner's project print these numbers.
   ["-83", "range, % − 83 to − 28 − 27 to − 10", "found"],
   ["-28", "range, % − 83 to − 28 − 27 to − 10", "found"],
   ["-0.84", "LVEF change \u0002 0.46 (\u0002 0.84 to \u0002 0.08)", "found"],
@@ -31,5 +31,8 @@ it("names the most serious problem in the table", () => {
   expect(suggestionLabel(undefined)).toBe("Not confirmed");
   expect(suggestionLabel(`${numberProblems.absent}: 4. ${numberProblems.unquoted}: 5.`)).toBe("Number not found");
   expect(suggestionLabel(`${numberProblems.unquoted}: 5.`)).toBe("Not confirmed, quotes incomplete");
+  // The page pointer, and the older wording a removed value may still carry.
+  expect(suggestionLabel("5 is on p.2, not in these quotes. Check before confirming.")).toBe("Not confirmed, quotes incomplete");
+  expect(suggestionLabel("In the paper, but not in the quotes below: 5. Check before confirming.")).toBe("Not confirmed, quotes incomplete");
   expect(suggestionLabel("Claude found no mention of this.")).toBe("Check the paper");
 });

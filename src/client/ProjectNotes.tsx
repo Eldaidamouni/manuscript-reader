@@ -1,33 +1,21 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { noteTypeSchema, sectionHintSchema } from "../shared/library";
-import { placementSchema } from "../shared/projects";
-import type { OutlineNode, ProjectDetails } from "../shared/projects";
-import { libraryJson, libraryRequest } from "./libraryRequest";
-import { projectNoteDragType } from "./ProjectOutline";
+import type { ProjectDetails } from "../shared/projects";
+import type { Assist, AssistState } from "./manuscriptAssist";
+import SectionPlan from "./SectionPlan";
 
 const capitalized = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
-export default function ProjectNotes({ project, selected, assigning, assign, error }: {
-  project: ProjectDetails;
-  selected?: OutlineNode;
-  assigning: boolean;
-  assign: (noteId: string, nodeId: string) => Promise<boolean>;
-  error: string | undefined;
-}) {
+const idle = () => () => undefined;
+const noAssist = (): AssistState | null => null;
+
+/** The project's notes beside the page, to read while writing, and to tick for Claude to draft from (M57). */
+export default function ProjectNotes({ project, assist }: { project: ProjectDetails; assist?: Assist }) {
+  const claude = useSyncExternalStore(assist?.subscribe ?? idle, assist?.state ?? noAssist);
   const [filters, setFilters] = useState({ paper: "", type: "", paperTag: "", noteTag: "", section: "" });
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
-  const suggestions = useMutation({
-    mutationFn: () => libraryRequest(
-      `/api/projects/${project.id}/suggest-placement`, placementSchema.array(), libraryJson("POST", {}),
-    ),
-    onSuccess: () => setDismissed(new Set()),
-  });
   const papers = new Map(project.papers.map((paper) => [paper.id, paper]));
-  const notes = new Map(project.notes.map((note) => [note.id, note]));
-  const nodes = new Map(project.nodes.map((node) => [node.id, node]));
   const paperTags = [...new Set(project.papers.flatMap((paper) => paper.tags))].sort((a, b) => a.localeCompare(b));
   const noteTags = new Map(project.notes.flatMap(({ tags }) => tags.map((tag) => [tag.toLowerCase(), tag] as const)));
   const words = search.trim().toLowerCase();
@@ -40,26 +28,26 @@ export default function ProjectNotes({ project, selected, assigning, assign, err
     && (!filters.paperTag || (note.paperId && papers.get(note.paperId)?.tags.includes(filters.paperTag)))
     && (!filters.noteTag || note.tags.some((tag) => tag.toLowerCase() === filters.noteTag))
   ));
-  const groups = project.papers.map((paper) => ({ paper, notes: filtered.filter(({ paperId }) => paperId === paper.id) })).filter(({ notes }) => notes.length);
-  const canSuggest = project.nodes.some((node) => node.parentId) && project.notes.length > 0;
-  const placements = suggestions.data?.flatMap(({ noteId, nodeId }) => {
-    const note = notes.get(noteId);
-    const node = nodes.get(nodeId);
-    const key = `${noteId}:${nodeId}`;
-    return note && node?.parentId && !dismissed.has(key) && !node.noteIds.includes(noteId) ? [{ key, note, node }] : [];
-  });
-
-  function dismiss(key: string) {
-    setDismissed((current) => new Set([...current, key]));
-  }
-
+  // Beside the page, a paper without notes can still be ticked for its abstract.
+  const showAll = !!claude && !words && !activeFilters;
+  const groups = project.papers.map((paper) => ({ paper, notes: filtered.filter(({ paperId }) => paperId === paper.id) }))
+    .filter(({ paper, notes }) => notes.length || (showAll && paper.abstract?.trim()));
+  const ticked = claude ? claude.noteIds.length + claude.paperIds.length : 0;
   return (
     <aside className="project-note-tray" aria-label="Project notes">
       <div className="note-tray-heading">
         <h2>Notes</h2>
-        <button type="button" className="text-action" disabled={!canSuggest || suggestions.isPending}
-          onClick={() => suggestions.mutate()}>{suggestions.isPending ? "Suggesting…" : "Suggest placement"}</button>
       </div>
+      {assist && claude && (
+        <section className="note-tray-claude" aria-label="Draft with Claude">
+          <p className="note-tray-section">Writing: <strong>{claude.section ?? "the end of the page"}</strong></p>
+          <p className="project-meta">Tick notes or papers, then draft a paragraph for this section. It appears in the page for you to keep or discard.</p>
+          <button type="button" className="primary-action" disabled={!ticked || claude.working > 0} onClick={() => assist.draft()}>
+            {claude.working > 0 ? "Claude is writing…" : "Draft a paragraph"}
+          </button>
+        </section>
+      )}
+      {assist && claude && <SectionPlan project={project} assist={assist} claude={claude} />}
       {project.notes.length > 0 && (
         <div className="note-tray-search">
           <input type="search" aria-label="Search project notes" placeholder="Search notes" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -112,53 +100,29 @@ export default function ProjectNotes({ project, selected, assigning, assign, err
           <button type="button" className="text-action" onClick={() => setFilters({ paper: "", type: "", paperTag: "", noteTag: "", section: "" })}>Clear filters</button>
         )}
       </div>}
-      {error && <p className="reading-error" role="alert">{error}</p>}
-      {suggestions.isError && <p className="reading-error" role="alert">{suggestions.error.message}</p>}
-      {suggestions.data && placements?.length === 0 && <p className="project-meta" role="status">No pending placement suggestions.</p>}
-      {!!placements?.length && (
-        <section className="project-placements" aria-label="Placement suggestions">
-          <h3>Placement suggestions</h3>
-          {placements.map(({ key, note, node }) => (
-            <article className="project-note" key={key}>
-              <p className="project-note-preview">{note.bodyMd}</p>
-              {note.tags.length > 0 && (
-                <div className="note-card-tags" aria-label="Tags">
-                  {note.tags.map((tag) => <span className="reading-badge" key={tag}>{tag}</span>)}
-                </div>
-              )}
-              <p className="project-meta">Point <strong>{node.title}</strong></p>
-              <div className="project-actions">
-                <button type="button" className="secondary-action" disabled={assigning} onClick={() => {
-                  void assign(note.id, node.id).then((saved) => { if (saved) dismiss(key); });
-                }}>Accept placement</button>
-                <button type="button" className="text-action" onClick={() => dismiss(key)}>Reject placement</button>
-              </div>
-            </article>
-          ))}
-        </section>
-      )}
       {project.notes.length === 0 && (
         <p className="project-meta">{project.papers.length ? "Highlight or write a note in one of this project’s papers and it appears here." : "Add papers to this project to see their notes here."}</p>
       )}
       {project.notes.length > 0 && filtered.length === 0 && <p className="project-meta">No notes match.</p>}
-      {!selected?.parentId && filtered.length > 0 && (
-        <p className="project-meta">Select a point to assign a note, or drag the note onto it.</p>
-      )}
       {groups.map(({ paper, notes: paperNotes }) => (
         <section className="note-group" key={paper.id} aria-label={paper.title}>
           <h3><a href={`/paper/${paper.id}`} title={paper.title}>{paper.title}</a></h3>
+          {assist && claude && paper.abstract?.trim() && (
+            <label className="note-tick">
+              <input type="checkbox" aria-label={`Use the abstract of ${paper.title}`} checked={claude.paperIds.includes(paper.id)}
+                onChange={(event) => assist.tick("paper", paper.id, event.target.checked)} />
+              Use the abstract
+            </label>
+          )}
           {paperNotes.map((note) => (
-            <article className="project-note" draggable={!assigning} key={note.id} onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = "copy";
-              event.dataTransfer.setData(projectNoteDragType, note.id);
-            }}>
+            <article className="project-note" key={note.id}>
+              {assist && claude && (
+                <input type="checkbox" className="note-tick-box" aria-label="Use this note" checked={claude.noteIds.includes(note.id)}
+                  onChange={(event) => assist.tick("note", note.id, event.target.checked)} />
+              )}
               <p className="project-note-preview">{note.bodyMd}</p>
               <div className="project-note-meta">
                 <span>{[note.pageNumber && `Page ${note.pageNumber}`, note.sectionHint && capitalized(note.sectionHint), note.aiWritten && "AI-written", ...note.tags].filter(Boolean).join(", ")}</span>
-                {selected?.noteIds.includes(note.id)
-                  ? <span className="status-label" data-status="done">Assigned</span>
-                  : <button type="button" className="text-action" disabled={assigning || !selected?.parentId}
-                      onClick={() => { if (selected?.parentId) void assign(note.id, selected.id); }}>Assign to point</button>}
               </div>
             </article>
           ))}

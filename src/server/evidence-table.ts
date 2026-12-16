@@ -4,25 +4,28 @@ import { bodyLimit } from 'hono/body-limit'
 import { validator } from 'hono/validator'
 
 import {
-  defaultEvidenceKeys, evidenceFillSchema, evidenceKeys, evidenceRowSchema, evidenceSortSchema, isFillable,
+  defaultEvidenceKeys, evidenceCoverageSchema, evidenceFillSchema, evidenceKeys, evidenceRemoveSchema, evidenceRowSchema, evidenceSortSchema,
+  leftOutInputSchema, leftOutPaperSchema,
   type EvidenceProgress, type EvidenceRow, type EvidenceSort,
 } from '../shared/evidence'
+import type { Paper } from '../shared/library'
 import { studyLabel } from '../shared/passages'
-import type { SummaryFieldKey } from '../shared/projects'
+import type { SummaryFields, SummaryFieldKey } from '../shared/projects'
 import { getConfiguredProvider, LlmConfigurationError, type LlmProvider } from './adapters/llm'
 import { startAnswer, stopAnswer } from './ai-jobs'
-import { costMicros } from './ai-prices'
+import { claudeConfig, costMicros } from './ai-prices'
 import type { ReaderDatabase } from './database'
 import { evidenceDocument, evidenceWorkbook } from './evidence-export'
-import { findPaper, listPapers } from './library-store'
-import { findProject } from './project-store'
+import { findPaper } from './library-store'
+import { findProject, leftOutPapers, projectCounts, setLeftOut, tablePapers } from './project-store'
 import { ReaderError } from './reader-error'
 import { pages } from './schema'
-import { summaryBlocked, suggestSummary } from './summary-api'
-import { readPaperSummary } from './summary-store'
+import { readsAbstract, summaryBlocked, suggestSummary } from './summary-api'
+import { countSuggestions, dismissSuggestions, readPaperSummary } from './summary-store'
 
-function readRows(db: ReaderDatabase, projectId: string | undefined, sort: EvidenceSort) {
-  const rows = listPapers(db, { q: '', tag: '', projectId }).map((paper) => ({ paper, study: studyLabel(paper) }))
+function readRows(db: ReaderDatabase, projectId: string, sort: EvidenceSort) {
+  // Papers left out of the table stay in the project, but not in its table, its fill or its export.
+  const rows = tablePapers(db, projectId).map((paper) => ({ paper, study: studyLabel(paper) }))
   const byStudy = (left: typeof rows[number], right: typeof rows[number]) =>
     left.study.localeCompare(right.study, 'en') || left.paper.title.localeCompare(right.paper.title, 'en') || left.paper.id.localeCompare(right.paper.id)
   // Papers without a year come last in either direction.
@@ -31,28 +34,95 @@ function readRows(db: ReaderDatabase, projectId: string | undefined, sort: Evide
   return rows
 }
 
-function tableRows(db: ReaderDatabase, rows: ReturnType<typeof readRows>, provider: LlmProvider | null, unavailable: string | null) {
+/** Removed values are left out unless asked for, so an export never prints one. */
+function tableRows(
+  db: ReaderDatabase, rows: ReturnType<typeof readRows>, provider: LlmProvider | null, unavailable: string | null, showRemoved = false,
+) {
+  const counts = projectCounts(db, rows.map(({ paper }) => paper.id))
   const lengths = new Map(db.select({ id: pages.paperId, length: sql<number>`sum(length(${pages.text}))` }).from(pages).groupBy(pages.paperId).all()
     .map(({ id, length }) => [id, length]))
   return rows.map(({ paper, study }) => {
     const { fields } = readPaperSummary(db, paper.id)
     const cells: EvidenceRow['cells'] = {}
+    const removed: SummaryFieldKey[] = []
     for (const key of evidenceKeys) {
       const field = fields[key]
       if (!field || field.status === 'empty' || !field.text.trim()) continue
-      cells[key] = { text: field.text, status: field.status, ...(field.warning ? { warning: field.warning } : {}) }
+      if (field.status === 'dismissed') removed.push(key)
+      if (field.status === 'dismissed' && !showRemoved) continue
+      cells[key] = {
+        text: field.text, status: field.status, ...(field.warning ? { warning: field.warning } : {}), ...(field.brief ? { brief: field.brief } : {}),
+        ...(field.source ? { source: field.source } : {}),
+      }
     }
+    // A paper without searchable text is read from its abstract, priced at the abstract's length and its smaller reply.
+    const fromAbstract = readsAbstract(paper)
+    const characters = fromAbstract ? paper.abstract?.length ?? 0 : lengths.get(paper.id) ?? 0
+    const { expectedOutputTokens } = claudeConfig.tasks[fromAbstract ? 'paper_summary_abstract' : 'paper_summary']
     return {
-      paperId: paper.id, study, title: paper.title, journal: paper.journal, year: paper.year, doi: paper.doi, cells, fields,
+      paperId: paper.id, study, title: paper.title, journal: paper.journal, year: paper.year, doi: paper.doi, cells, fields, removed,
+      projectCount: counts.get(paper.id) ?? 0,
       blocked: summaryBlocked(paper, provider) ?? unavailable,
-      // Measured on real papers: about 2.1 characters per token, and under 4,000 tokens of output.
-      costMicros: provider ? costMicros(provider, Math.ceil((lengths.get(paper.id) ?? 0) / 2.1) + 1000, 4000) : null,
+      // Measured on real papers: about 2.1 characters per token. A read is priced at the configured output.
+      costMicros: provider ? costMicros(provider, Math.ceil(characters / 2.1) + 1000, expectedOutputTokens) : null,
+      reading: reading(fields), readsAbstract: fromAbstract, hasFile: !!paper.fileSha256, freeCopyUrl: freeCopy(paper), aiPolicy: paper.aiPolicy,
     }
   })
 }
 
+/**
+ * Claude has read the paper: a value is its suggestion, or was confirmed with quotes it found. A value typed by hand does not count.
+ * A removed suggestion still counts, so clearing the table does not offer to read the same papers again.
+ */
+const byClaude = (field: SummaryFields[keyof SummaryFields] & object) =>
+  field.status === 'ai_suggested' || (field.status === 'confirmed' && !!field.evidence?.length)
+  || (field.status === 'dismissed' && (!field.removedFrom || !!field.evidence?.length))
+
+/** How Claude has read the paper: its PDF when any value it read came from the PDF, else only its abstract, else not yet. */
+function reading(fields: SummaryFields) {
+  const read = Object.values(fields).filter(byClaude)
+  return read.some(({ source }) => source !== 'abstract') ? 'pdf' as const : read.length ? 'abstract' as const : null
+}
+
+/** The Papers tab counts a paper as free to read by the same rule. */
+const freeToRead = (paper: Paper) => !!(paper.openAccess?.free || paper.pmcid)
+
+/** Where to get the paper free, by the Papers tab's order: the free PDF, PubMed Central, then a free page. */
+const freeCopy = ({ openAccess, pmcid }: Paper) => openAccess?.pdf && openAccess.url ? openAccess.url
+  : pmcid ? `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/` : openAccess?.free && openAccess.url ? openAccess.url : null
+
+function coverage(db: ReaderDatabase, projectId: string) {
+  const papers = tablePapers(db, projectId)
+  const withText = papers.filter(({ fileSha256, hasTextLayer }) => fileSha256 && hasTextLayer)
+  const withoutPdf = papers.filter(({ fileSha256 }) => !fileSha256)
+  const readings = new Map(papers.map(({ id }) => [id, reading(readPaperSummary(db, id).fields)]))
+  const read = new Set(papers.filter(({ id }) => readings.get(id)).map(({ id }) => id))
+  return evidenceCoverageSchema.parse({
+    total: papers.length,
+    read: read.size,
+    withText: withText.length,
+    scanned: papers.filter(({ fileSha256, hasTextLayer }) => fileSha256 && !hasTextLayer).length,
+    withoutPdf: withoutPdf.length,
+    withAbstract: withoutPdf.filter(({ abstract }) => abstract?.trim()).length,
+    freeCopy: withoutPdf.filter(freeToRead).length,
+    // Papers with text not yet read from it, including those read only from their abstract before their PDF arrived,
+    // and papers with only an abstract that Claude has not read.
+    toRead: [
+      ...withText.filter(({ id }) => readings.get(id) !== 'pdf'),
+      ...papers.filter((paper) => readsAbstract(paper) && !read.has(paper.id)),
+    ].map(({ id }) => id),
+  })
+}
+
 const jobId = 'evidence-table'
-const idle: EvidenceProgress = { running: false, total: 0, done: 0, current: null, failures: [], stopped: null }
+const idle: EvidenceProgress = { projectId: null, running: false, total: 0, done: 0, current: null, failures: [], stopped: null }
+
+function requireProject(db: ReaderDatabase, projectId: string | undefined) {
+  if (!projectId) throw new ReaderError(400, 'Choose a project.')
+  const project = findProject(db, projectId)
+  if (!project) throw new ReaderError(404, 'Project not found.')
+  return project
+}
 
 export function registerEvidenceRoutes(
   app: Hono, db: ReaderDatabase, { getProvider = getConfiguredProvider }: { getProvider?: () => LlmProvider | null } = {},
@@ -68,31 +138,74 @@ export function registerEvidenceRoutes(
       throw error
     }
   }
+  // The table belongs to one project. There is no table of the whole library.
   function scope(query: Record<string, string>) {
-    const { projectId = '', sort = 'newest' } = query
+    const { projectId, sort = 'newest' } = query
+    const project = requireProject(db, projectId)
     const order = evidenceSortSchema.safeParse(sort)
     if (!order.success) throw new ReaderError(400, 'Choose a valid order.')
-    const project = projectId ? findProject(db, projectId) : undefined
-    if (projectId && !project) throw new ReaderError(404, 'Project not found.')
-    return { project, rows: readRows(db, project?.id, order.data) }
+    return { project, rows: readRows(db, project.id, order.data) }
   }
 
   app.get('/api/evidence', (context) => {
     const { provider, unavailable } = readProvider()
-    const { rows } = scope(context.req.query())
-    return context.json(evidenceRowSchema.array().parse(tableRows(db, rows, provider, unavailable)))
+    const query = context.req.query()
+    const { rows } = scope(query)
+    return context.json(evidenceRowSchema.array().parse(tableRows(db, rows, provider, unavailable, query.removed === '1')))
+  })
+
+  /** The papers a bulk remove may change: the table's own, or some of them. */
+  function removable(projectId: string, paperIds?: string[]) {
+    const project = requireProject(db, projectId)
+    const table = new Set(tablePapers(db, project.id).map(({ id }) => id))
+    if (paperIds?.some((id) => !table.has(id))) throw new ReaderError(400, 'Choose papers from this table.')
+    return paperIds ?? [...table]
+  }
+
+  // The dialog's count and the remove itself select values the same way, so the number shown is the number removed.
+  app.get('/api/projects/:id/evidence/remove', (context) => {
+    const ids = context.req.query('paperIds')?.split(',').filter(Boolean)
+    return context.json(countSuggestions(db, removable(context.req.param('id'), ids?.length ? ids : undefined)))
+  })
+
+  app.post('/api/projects/:id/evidence/remove', bodyLimit({ maxSize: 64 * 1024 }), validator('json', (value, context) => {
+    const parsed = evidenceRemoveSchema.safeParse(value)
+    return parsed.success ? parsed.data : context.json({ error: 'Choose papers to clear.' }, 400)
+  }), (context) => (
+    context.json(dismissSuggestions(db, removable(context.req.param('id'), context.req.valid('json').paperIds)))
+  ))
+
+  app.get('/api/projects/:id/evidence/left-out', (context) => {
+    const project = requireProject(db, context.req.param('id'))
+    return context.json(leftOutPaperSchema.array().parse(leftOutPapers(db, project.id)
+      .map((paper) => ({ paperId: paper.id, study: studyLabel(paper), title: paper.title }))))
+  })
+
+  app.put('/api/projects/:id/papers/:paperId', bodyLimit({ maxSize: 1024 }), validator('json', (value, context) => {
+    const parsed = leftOutInputSchema.safeParse(value)
+    return parsed.success ? parsed.data : context.json({ error: 'Say whether to leave the paper out.' }, 400)
+  }), (context) => {
+    const { id, paperId } = context.req.param()
+    const { leftOut } = context.req.valid('json')
+    if (!setLeftOut(db, id, paperId, leftOut)) throw new ReaderError(404, 'This paper is not in the project.')
+    return context.json({ paperId, leftOut })
   })
 
   app.get('/api/evidence/fill', (context) => context.json(progress))
 
-  async function fill(paperIds: string[], fields: SummaryFieldKey[], signal: AbortSignal) {
+  app.get('/api/projects/:id/evidence/coverage', (context) => {
+    const project = requireProject(db, context.req.param('id'))
+    return context.json(coverage(db, project.id))
+  })
+
+  async function fill(paperIds: string[], signal: AbortSignal) {
     let failedInARow = 0
     for (const paperId of paperIds) {
       const paper = findPaper(db, paperId)
       progress = { ...progress, current: paper ? studyLabel(paper) : null }
       try {
         // A paper deleted since the list was made is skipped.
-        if (paper) await suggestSummary(db, getProvider, paperId, { blankAmong: fields, signal })
+        if (paper) await suggestSummary(db, getProvider, paperId, { signal })
         failedInARow = 0
       } catch (error) {
         if (signal.aborted) break
@@ -115,13 +228,17 @@ export function registerEvidenceRoutes(
     const parsed = evidenceFillSchema.safeParse(value)
     return parsed.success ? parsed.data : context.json({ error: 'Choose papers and columns to fill.' }, 400)
   }), (context) => {
+    // One fill at a time, whichever project it is for.
     if (progress.running) throw new ReaderError(409, 'Reader is already filling the table.')
+    const { projectId, paperIds } = context.req.valid('json')
+    const project = requireProject(db, projectId)
+    const unique = [...new Set(paperIds)]
+    const inProject = new Set(tablePapers(db, project.id).map(({ id }) => id))
+    if (unique.some((id) => !inProject.has(id))) throw new ReaderError(400, 'Choose papers from this project.')
     const { unavailable } = readProvider()
     if (unavailable) throw new ReaderError(503, unavailable)
-    const { paperIds, fields } = context.req.valid('json')
-    const unique = [...new Set(paperIds)]
-    progress = { ...idle, running: true, total: unique.length }
-    void startAnswer(jobId, (signal) => fill(unique, fields.filter(isFillable), signal))
+    progress = { ...idle, projectId: project.id, running: true, total: unique.length }
+    void startAnswer(jobId, (signal) => fill(unique, signal))
       .catch((error: Error) => { progress = { ...progress, stopped: 'Reader could not finish filling the table.' }; console.error(`Reader could not fill the evidence table (${error.name}).`) })
       .finally(() => { progress = { ...progress, running: false, current: null } })
     return context.json(progress, 202)
@@ -136,12 +253,12 @@ export function registerEvidenceRoutes(
     const format = context.req.param('format')
     if (format !== 'xlsx' && format !== 'docx') return context.notFound()
     const query = context.req.query()
+    const { project, rows } = scope(query)
     const requested = query.fields?.split(',') ?? defaultEvidenceKeys
     const columns = evidenceKeys.filter((key) => requested.includes(key))
     if (!columns.length) throw new ReaderError(400, 'Choose at least one column.')
-    const { project, rows } = scope(query)
     const content = {
-      heading: project ? `Evidence table: ${project.name}` : 'Evidence table', columns,
+      heading: `Evidence table: ${project.name}`, columns,
       rows: tableRows(db, rows, null, null), confirmedOnly: query.confirmed === '1',
     }
     const bytes = format === 'xlsx' ? evidenceWorkbook(content) : evidenceDocument(content)

@@ -17,16 +17,24 @@ import { readerDataDirectory, type ReaderAppDatabase } from './database'
 import { registerEvidenceRoutes } from './evidence-table'
 import { registerLibraryRoutes } from './library-api'
 import { registerLiteratureRoutes, type LiteratureOptions } from './literature-api'
+import { registerManuscriptRoutes } from './manuscript-api'
+import { registerManuscriptAssistRoutes } from './manuscript-assist'
+import { registerManuscriptPlanRoutes } from './manuscript-plan'
 import { registerNoteRoutes } from './notes-api'
+import { registerOwnTextRoutes } from './own-text-api'
 import { registerProjectRoutes } from './project-api'
 import { registerProjectArticleRoutes } from './project-articles'
 import { registerProjectExportRoutes, type ProjectExportOptions } from './project-export'
+import { registerProjectReferenceRoutes } from './project-references'
+import { registerStrongerEvidenceRoutes } from './stronger-evidence'
 import { ReaderError } from './reader-error'
 import { registerReferenceRoutes, type ReferencesOptions } from './reference-api'
 import { spikeHighlights } from './schema'
 import { registerSummaryRoutes } from './summary-api'
+import { registerSynthesisRoutes } from './synthesis'
 import { registerTrashRoutes } from './trash-api'
 import { createStorageService, registerStorageRoutes, type StorageOptions } from './storage-api'
+import { registerWordPreviewRoutes, type WordPreviewOptions } from './word-preview-api'
 
 const fixturePath = new URL('../../tests/fixtures/cardiology.pdf', import.meta.url)
 const highlightFields = {
@@ -36,7 +44,7 @@ const highlightFields = {
   rects: spikeHighlights.rects,
 }
 
-export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirectory(), settings?: AiOptions & LiteratureOptions & ReferencesOptions & ProjectExportOptions & StorageOptions) {
+export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirectory(), settings?: AiOptions & LiteratureOptions & ReferencesOptions & ProjectExportOptions & StorageOptions & WordPreviewOptions) {
   const app = new Hono()
   const connection = createAiConnection(dataDirectory)
   const contact = createContact(dataDirectory)
@@ -50,7 +58,7 @@ export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirec
   }
 
   app.onError((error, context) => {
-    if (error instanceof ReaderError) return context.json({ error: error.message }, error.status)
+    if (error instanceof ReaderError) return context.json({ error: error.message, ...(error.code && { code: error.code }) }, error.status)
     if (error instanceof HTTPException && error.status < 500) return context.json({ error: 'Reader could not read this request.' }, error.status)
     console.error('Reader could not handle the request (' + error.name + ').')
     return context.json({ error: 'Reader could not handle the request.' }, 500)
@@ -108,10 +116,18 @@ export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirec
   registerLiteratureRoutes(app, db, dataDirectory, options)
   registerReferenceRoutes(app, db, dataDirectory, options)
   registerProjectRoutes(app, db, options)
+  registerManuscriptRoutes(app, db, options)
+  registerManuscriptAssistRoutes(app, db, options)
+  registerManuscriptPlanRoutes(app, db, options)
   registerSummaryRoutes(app, db, options)
   registerEvidenceRoutes(app, db, options)
+  registerSynthesisRoutes(app, db, options)
   registerProjectArticleRoutes(app, db, dataDirectory, options)
+  registerStrongerEvidenceRoutes(app, db, options)
   registerProjectExportRoutes(app, db, dataDirectory, options)
+  registerProjectReferenceRoutes(app, db, options)
+  registerWordPreviewRoutes(app, db, options)
+  registerOwnTextRoutes(app, db, options)
   registerNoteRoutes(app, db)
   registerTrashRoutes(app, db, dataDirectory)
   registerStorageRoutes(app, options.storage ?? createStorageService(db.$client, dataDirectory))

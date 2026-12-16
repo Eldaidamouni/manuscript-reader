@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-
 import { ulid } from 'ulid'
 
 import type { Paper } from '../shared/library'
-import type { ReferenceMetadata } from '../shared/references'
+import { referenceDetailFields, type ReferenceDetailField, type ReferenceMetadata } from '../shared/references'
 import type { ReaderDatabase } from './database'
 import { isDoi, isPmid, normalizeDoi, normalizePmid, normalizeTitle } from './identifiers'
 import { findPaper, findPaperByDoi, findPaperByPmid, restorePaper } from './library-store'
@@ -92,6 +92,7 @@ export function upsertReference(
         pmid: existing.pmid ?? (pmidAvailable ? metadata.pmid : null),
         pmcid: existing.pmcid ?? metadata.pmcid,
         abstract: existing.abstract ?? metadata.abstract,
+        ...missingDetails(existing, metadata),
         updatedAt: now,
       }).where(eq(papers.id, id)).run()
     } else {
@@ -111,6 +112,16 @@ export function upsertReference(
     if (!paper) throw new Error('Reference was not saved.')
     return { paper, created: !existing }
   }, { behavior: 'immediate' })
+}
+
+/** The details found for fields the paper has empty; a detail already stored is never replaced. */
+export function missingDetails(paper: Pick<Paper, ReferenceDetailField>, found: ReferenceMetadata) {
+  const filled: Partial<Record<ReferenceDetailField, string>> = {}
+  for (const field of referenceDetailFields) {
+    const value = found[field]?.trim()
+    if (paper[field] === null && value) filled[field] = value
+  }
+  return filled
 }
 
 /** Share of the shorter title's words that both titles contain. */
@@ -134,6 +145,7 @@ export function fillDetails(db: ReaderDatabase, id: string, found: ReferenceMeta
       journal: paper.journal ?? found.journal,
       year: paper.year ?? found.year,
       abstract: paper.abstract ?? found.abstract,
+      ...missingDetails(paper, found),
       updatedAt: new Date(),
     }).where(eq(papers.id, id)).run()
     return findPaper(tx, id)

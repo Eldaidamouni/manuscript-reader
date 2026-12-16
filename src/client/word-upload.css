@@ -1,0 +1,97 @@
+/* M58: Add from Word, and the consent question and switch for Claude reading your own text. */
+.word-parts {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.word-parts > li {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.word-part-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
+.word-part-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.word-part-heading label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.word-part-heading select {
+  max-width: 14rem;
+}
+
+.word-part-text {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.word-mode {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.word-mode legend {
+  margin-bottom: 0.35rem;
+  padding: 0;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.word-mode label,
+.own-text-switch label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.word-replaced,
+.own-text-question {
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.375rem;
+  background: var(--amber-soft);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.own-text-question {
+  display: grid;
+  gap: 0.6rem;
+  background: var(--blue-soft);
+}
+
+.own-text-switch {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.own-text-switch small {
+  color: var(--muted);
+}

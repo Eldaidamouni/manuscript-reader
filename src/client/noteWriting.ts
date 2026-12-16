@@ -10,7 +10,7 @@ export const claimMarkdown = ({ quote, pageNumber }: { quote: string | null; pag
  * Write notes in place. Both the panel beside a paper and the Notes screen use this.
  * `saved` are the notes of the server. Without `paperId`, unsaved notes of every paper are included.
  */
-export function useNoteWriting<Value extends WrittenNote>(saved: Value[], paperId?: string) {
+export function useNoteWriting<Value extends WrittenNote>(saved: Value[], paperId?: string, onWritten?: (note: WrittenNote) => void) {
   const queryClient = useQueryClient();
   const store = noteEdits(queryClient);
   const edits = useSyncExternalStore(store.subscribe, store.current);
@@ -43,7 +43,11 @@ export function useNoteWriting<Value extends WrittenNote>(saved: Value[], paperI
     if (!open) return;
     setOpen(null);
     const now = notes.find(({ id }) => id === open.id) ?? open;
-    if (!isBlank(now)) void store.save(open.id);
+    if (!isBlank(now)) {
+      void store.save(open.id);
+      // Only a note that was written in, not one opened to read.
+      if (changed) onWritten?.(now);
+    }
     // A note that never had text goes without a word. One that was emptied can be brought back.
     else if (isBlank(open)) {
       void store.discard(open.id).then(() => known.has(open.id) || store.wasSaved(open.id) ? deleteNote(queryClient, open) : undefined).catch(() => undefined);

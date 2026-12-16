@@ -14,15 +14,15 @@ export const papersQuery = (query: string) => ({
 });
 
 /** A search field over a short list. The arrow keys move through it and Return chooses. */
-export default function Palette({ label, query, setQuery, choices, loaded }: {
-  label: string; query: string; setQuery: (query: string) => void; choices: Choice[]; loaded: boolean;
+export default function Palette({ label, query, setQuery, choices, loaded, placeholder = "Title, paper text, or notes" }: {
+  label: string; query: string; setQuery: (query: string) => void; choices: Choice[]; loaded: boolean; placeholder?: string;
 }) {
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const selected = Math.min(active, Math.max(0, choices.length - 1));
   return (
     <>
-      <input className="palette-input" type="search" data-first-field aria-label={label} value={query} placeholder="Title, paper text, or notes"
+      <input className="palette-input" type="search" data-first-field aria-label={label} value={query} placeholder={placeholder}
         onChange={(event) => { setQuery(event.target.value); setActive(0); }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {

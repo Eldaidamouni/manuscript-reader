@@ -1,10 +1,11 @@
-import { check, index, integer, real, sqliteTable, text, unique, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { check, index, integer, real, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 
 import type { AiIssue, AskInput } from '../shared/ai'
 import type { LiteratureContext, LiteratureSearch, LiteratureSummary, PubMedRecord } from '../shared/literature'
-import type { DraftIssue, Project } from '../shared/projects'
+import type { DraftIssue, ManuscriptCheckKind, ManuscriptReason, Project } from '../shared/projects'
 import type { HighlightInput } from '../shared/spike'
+import type { StoredSynthesis } from '../shared/synthesis'
 import type { AiPolicy, Bookmark, OpenAccess, LibraryHighlightInput, MarkStyle, Note, ReadStatus } from '../shared/library'
 
 export const spikeHighlights = sqliteTable(
@@ -51,6 +52,11 @@ export const papers = sqliteTable('papers', {
   bookmarks: text({ mode: 'json' }).$type<Bookmark[]>().notNull().default([]),
   openAccess: text('open_access', { mode: 'json' }).$type<OpenAccess>(),
   deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+  // M52: details a reference list needs, filled from PubMed or Crossref.
+  volume: text(),
+  issue: text(),
+  pages: text(),
+  journalAbbrev: text('journal_abbrev'),
 })
 
 export const pages = sqliteTable('pages', {
@@ -197,6 +203,13 @@ export const projects = sqliteTable('projects', {
   cslStyle: text('csl_style').$type<Project['cslStyle']>().notNull(),
   ...timestamps(),
   deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+  // M53: the one-page manuscript as Pandoc Markdown. Null until the old outline is folded into it.
+  manuscriptMd: text('manuscript_md'),
+  manuscriptVersion: integer('manuscript_version').notNull().default(0),
+  // Whether Claude may read the author's own Methods and Results, when, and for which provider. Off until allowed.
+  ownTextAi: integer('own_text_ai', { mode: 'boolean' }).notNull().default(false),
+  ownTextAiAt: integer('own_text_ai_at', { mode: 'timestamp_ms' }),
+  ownTextAiProvider: text('own_text_ai_provider'),
 })
 
 export const projectPapers = sqliteTable('project_papers', {
@@ -204,6 +217,8 @@ export const projectPapers = sqliteTable('project_papers', {
   projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   paperId: text('paper_id').notNull().references(() => papers.id, { onDelete: 'cascade' }),
   ...timestamps(),
+  // Left out of the project's evidence table only. The paper stays in the project, its notes and its writing.
+  leftOutAt: integer('left_out_at', { mode: 'timestamp_ms' }),
 }, (table) => [unique('project_papers_unique').on(table.projectId, table.paperId)])
 
 export const outlineNodes = sqliteTable('outline_nodes', {
@@ -237,6 +252,34 @@ export const draftVersions = sqliteTable('draft_versions', {
   ...timestamps(),
 }, (table) => [unique('draft_versions_unique').on(table.nodeId, table.version)])
 
+/** Whole-manuscript copies kept before changes, for History. */
+export const manuscriptVersions = sqliteTable('manuscript_versions', {
+  id: text().primaryKey().notNull(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  version: integer().notNull(),
+  markdown: text().notNull(),
+  reason: text().$type<ManuscriptReason>().notNull(),
+  ...timestamps(),
+}, (table) => [index('manuscript_versions_project_idx').on(table.projectId, table.createdAt)])
+
+/** "I checked this" and "about my study / other papers", stored as SHA-256 hashes only, never as sentence text. */
+export const manuscriptChecksDismissed = sqliteTable('manuscript_checks_dismissed', {
+  id: text().primaryKey().notNull(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  checkHash: text('check_hash').notNull(),
+  kind: text().$type<ManuscriptCheckKind>().notNull(),
+  ...timestamps(),
+}, (table) => [uniqueIndex('manuscript_checks_dismissed_unique').on(table.projectId, table.checkHash)])
+
+/** A plan for one section of a project's manuscript (M59): Claude's paragraphs in order, checked before they are stored. */
+export const manuscriptPlans = sqliteTable('manuscript_plans', {
+  id: text().primaryKey().notNull(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  section: text().notNull(),
+  items: text().notNull(),
+  ...timestamps(),
+}, (table) => [uniqueIndex('manuscript_plans_section_unique').on(table.projectId, table.section)])
+
 export const projectAnswers = sqliteTable('project_answers', {
   id: text().primaryKey().notNull(),
   projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
@@ -247,6 +290,21 @@ export const projectAnswers = sqliteTable('project_answers', {
   model: text().notNull(),
   ...timestamps(),
 }, (table) => [index('project_answers_project_idx').on(table.projectId, table.createdAt)])
+
+/** The latest comparison across a project's papers. One per project; a new comparison replaces it. */
+export const projectSyntheses = sqliteTable('project_syntheses', {
+  id: text().primaryKey().notNull(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  // The hash of the table's values when the comparison was made, so the page can say when the table has changed.
+  inputHash: text('input_hash').notNull(),
+  paperIds: text('paper_ids', { mode: 'json' }).$type<string[]>().notNull(),
+  content: text({ mode: 'json' }).$type<StoredSynthesis>().notNull(),
+  // Statements the reader removed.
+  removed: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
+  provider: text().notNull(),
+  model: text().notNull(),
+  ...timestamps(),
+}, (table) => [unique('project_syntheses_project_unique').on(table.projectId)])
 
 export { paperSummaries } from './summary-schema'
 

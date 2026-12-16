@@ -15,11 +15,13 @@ import { ftsExpression, searchPapers } from './library-search'
 import { highlights, noteTags, notes, pages, papers, paperTags, projectPapers, tags } from './schema'
 
 const { id, title, authors, journal, year, doi, pmid, pmcid, abstract, citekey,
-  readStatus, aiPolicy, fileSha256, hasTextLayer, pageCount, sourceFormat, readingPosition, lastReadAt, bookmarks, openAccess } = getTableColumns(papers)
+  readStatus, aiPolicy, fileSha256, hasTextLayer, pageCount, sourceFormat, readingPosition, lastReadAt, bookmarks, openAccess,
+  volume, issue, pages: paperPages, journalAbbrev } = getTableColumns(papers)
 
 const paperFields = {
   id, title, authors, journal, year, doi, pmid, pmcid, abstract, citekey,
   readStatus, aiPolicy, fileSha256, hasTextLayer, pageCount, sourceFormat, readingPosition, lastReadAt, bookmarks, openAccess,
+  volume, issue, pages: paperPages, journalAbbrev,
   tags: sql<string>`(
     SELECT json_group_array(name)
     FROM (

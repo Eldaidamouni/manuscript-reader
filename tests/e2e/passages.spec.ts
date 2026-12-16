@@ -85,8 +85,11 @@ test("an evidence quotation opens marked, with the reading place behind Back", a
     const paper = await importPaperFixture(page.request, url);
     const saved = await page.request.put(`${url}/api/papers/${paper.id}/position`, { data: { position: 3.4 } });
     expect(saved.ok()).toBe(true);
-    await page.goto(url + "/library");
-    await page.getByRole("link", { name: "Evidence table", exact: true }).click();
+    const headers = { Origin: url };
+    const project = await (await page.request.post(url + "/api/projects", { headers, data: { name: "Quotes", targetJournal: null, cslStyle: "ama" } })).json() as { id: string };
+    await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: [paper.id] } });
+    await page.goto(`${url}/projects/${project.id}`);
+    await page.getByRole("navigation", { name: "Project", exact: true }).getByRole("link", { name: "Evidence table" }).click();
     await page.getByRole("button", { name: "Fill blank cells" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Read 1 paper" }).click();

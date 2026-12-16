@@ -81,7 +81,7 @@ it("points out numbers that the quotes do not contain", () => {
   expect(check("3rd versus 1st tertile: HR 0.37 (95% CI, 0.18-0.74); 12,292 participants and 1250 deaths")).toBeUndefined();
   expect(check("HR 0.73 (95% CI, 0.18-0.74)")).toBe("Not found anywhere in the paper: 0.73. Check before confirming.");
   expect(check("HR 0.37 in 12,929 participants")).toMatch(/12929/);
-  expect(check("HR 0.37 among 3413 people")).toBe("In the paper, but not in the quotes below: 3413. Check before confirming.");
+  expect(check("HR 0.37 among 3413 people")).toBe("3413 is on p.2, not in these quotes. Check before confirming.");
   expect(check("HR 0.370 in model 2, tertile 3")).toBeUndefined();
 });
 

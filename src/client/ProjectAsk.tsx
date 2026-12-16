@@ -4,8 +4,10 @@ import { aiSettingsSchema } from "../shared/ai";
 import { projectAnswerSchema } from "../shared/projects";
 import type { ProjectDetails } from "../shared/projects";
 import { aiSettingsKey } from "./aiRequest";
+import { requestDraft } from "./draftRequests";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 import Markdown from "./Markdown";
+import { navigate } from "./navigation";
 import { noteUrl } from "./paperUrl";
 import { readUnsaved, writeUnsaved } from "./unsaved";
 
@@ -84,6 +86,13 @@ export default function ProjectAsk({ project }: { project: ProjectDetails }) {
         <article className="project-answer" key={answer.id}>
           <h3>{answer.question}</h3>
           <ProjectEvidence text={answer.text} project={project} />
+          <div className="project-actions">
+            {/* The answer waits at the end of the page, its note links turned into citations, until it is kept (M57). */}
+            <button type="button" className="secondary-action" onClick={() => {
+              requestDraft({ projectId: project.id, kind: "answer", answerId: answer.id });
+              navigate(`/projects/${project.id}?tab=write`);
+            }}>Use in Write</button>
+          </div>
           {answer.issues.length > 0 && (
             <ul className="project-issues" aria-label="Answer verification issues">
               {answer.issues.map((issue, index) => <li key={index}>{issue.message}{issue.code === "missing-note" && <span>{issue.text}</span>}</li>)}

@@ -6,13 +6,15 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 
+import { citationCounts } from '../shared/citations'
 import { paperIdsSchema, type DeletedItems } from '../shared/library'
 import { stopAnswer } from './ai-jobs'
 import type { ReaderDatabase } from './database'
 import { restorePaper, restorePapers } from './library-store'
 import { pdfPath } from './pdf'
+import { citingText } from './manuscript-store'
 import { restoreProject } from './project-store'
-import { aiMessages, aiOperations, aiThreads, papers, projects } from './schema'
+import { aiMessages, aiOperations, aiThreads, papers, projectPapers, projects } from './schema'
 
 function listDeleted(db: ReaderDatabase): DeletedItems {
   const count = (table: string) => sql<number>`(SELECT count(*) FROM ${sql.raw(table)} item WHERE item.paper_id = papers.id AND item.deleted_at IS NULL)`
@@ -52,6 +54,14 @@ async function purgePaper(db: ReaderDatabase, dataDirectory: string, id: string)
   return !!removed
 }
 
+/** How many places in the texts of the projects it belongs to cite a deleted paper. */
+function deletedPaperCitations(db: ReaderDatabase, id: string) {
+  const paper = db.select({ citekey: papers.citekey }).from(papers).where(and(eq(papers.id, id), isNotNull(papers.deletedAt))).get()
+  if (!paper?.citekey) return 0
+  const projectIds = db.select({ id: projectPapers.projectId }).from(projectPapers).where(eq(projectPapers.paperId, id)).all()
+  return projectIds.reduce((sum, { id: projectId }) => sum + (citationCounts(citingText(db, projectId)).get(paper.citekey as string) ?? 0), 0)
+}
+
 async function purgeProject(db: ReaderDatabase, dataDirectory: string, id: string) {
   const removed = db.delete(projects).where(and(eq(projects.id, id), isNotNull(projects.deletedAt))).run().changes > 0
   if (removed && /^[0-9A-Z]{26}$/i.test(id)) await rm(join(dataDirectory, 'exports', id), { recursive: true, force: true })
@@ -73,9 +83,17 @@ export function registerTrashRoutes(app: Hono, db: ReaderDatabase, dataDirectory
   app.post('/api/deleted/projects/:id/restore', (context) => (
     restoreProject(db, context.req.param('id')) ? context.body(null, 204) : context.notFound()
   ))
-  app.delete('/api/deleted/papers/:id', async (context) => (
-    await purgePaper(db, dataDirectory, context.req.param('id')) ? context.body(null, 204) : context.notFound()
-  ))
+  app.delete('/api/deleted/papers/:id', async (context) => {
+    const id = context.req.param('id')
+    const citedCount = context.req.query('confirm') === 'true' ? 0 : deletedPaperCitations(db, id)
+    if (citedCount) {
+      return context.json({
+        error: `This paper is cited ${citedCount === 1 ? 'once' : `${citedCount} times`} in Write. Deleting it permanently leaves those citations without a number.`,
+        citedCount,
+      }, 409)
+    }
+    return await purgePaper(db, dataDirectory, id) ? context.body(null, 204) : context.notFound()
+  })
   app.delete('/api/deleted/projects/:id', async (context) => (
     await purgeProject(db, dataDirectory, context.req.param('id')) ? context.body(null, 204) : context.notFound()
   ))

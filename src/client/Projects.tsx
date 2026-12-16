@@ -1,21 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
-  cslStyleSchema, outlineNodeSchema, projectDetailsSchema, projectExportSchema, projectInputSchema, projectSchema,
+  cslStyleSchema, manuscriptSchema, projectDetailsSchema, projectExportSchema, projectInputSchema, projectSchema,
 } from "../shared/projects";
-import type { OutlineNode, Project, ProjectDetails } from "../shared/projects";
+import type { Project, ProjectDetails } from "../shared/projects";
 import Dialog from "./Dialog";
 import { EvidenceTable } from "./Evidence";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 import { navigate } from "./navigation";
+import { OwnTextSwitch } from "./OwnTextConsent";
 import { deleteProject } from "./paperActions";
 import ProjectAsk from "./ProjectAsk";
-import ProjectEditor from "./ProjectEditor";
-import ProjectNotes from "./ProjectNotes";
-import ProjectOutline, { firstPoint } from "./ProjectOutline";
 import ProjectPapers from "./ProjectPapers";
-import { readUnsaved, writeUnsaved } from "./unsaved";
+import ProjectWrite, { flushManuscript, openChecks } from "./ProjectWrite";
 import "./projects.css";
 
 const api = "/api/projects";
@@ -117,28 +115,33 @@ function ProjectList() {
 
 const fileLabels: Record<string, string> = { "draft.docx": "Word document", "draft.md": "Markdown", "references.bib": "References (BibTeX)" };
 
-function ExportDialog({ project, unsaved, open, close }: {
-  project: ProjectDetails; unsaved: OutlineNode[]; open: (pointId: string) => void; close: () => void;
-}) {
+function ExportDialog({ project, close }: { project: ProjectDetails; close: () => void }) {
   const { id } = project;
   const run = useMutation({
-    mutationFn: () => libraryRequest(`${api}/${id}/export`, projectExportSchema, libraryJson("POST", {})),
+    mutationFn: async () => {
+      // What was typed a moment ago goes into the export.
+      if (!(await flushManuscript(id))) throw new Error("Your latest changes are not saved yet. See the message on the Write tab, then export again.");
+      return libraryRequest(`${api}/${id}/export`, projectExportSchema, libraryJson("POST", {}));
+    },
   });
-  const issues = project.nodes.reduce((total, node) => total + node.issues.length, 0);
+  // The open page knows its checks; from another tab, before Write was opened, the saved page tells.
+  const [local] = useState(() => openChecks(id));
+  const saved = useQuery({
+    queryKey: ["manuscript-checks", id],
+    queryFn: ({ signal }) => libraryRequest(`${api}/${id}/manuscript`, manuscriptSchema, { signal }),
+    enabled: local === undefined,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const issues = local ?? saved.data?.issues.filter(({ dismissed }) => !dismissed).length ?? 0;
 
   return (
     <Dialog title="Export" close={close} busy={run.isPending}>
       <div className="dialog-form">
         <section aria-label="Export manuscript">
           <h3>Manuscript draft</h3>
-          <p className="help-text">Puts your outline and paragraphs in one file, with a formatted reference list.</p>
-          {unsaved.length > 0 && (
-            <div className="export-unsaved">
-              <p>Save your changes to {unsaved.length === 1 ? "this point" : "these points"} before exporting:</p>
-              <ul>{unsaved.map(({ id: pointId, title }) => <li key={pointId}><button type="button" className="text-action" onClick={() => open(pointId)}>{title}</button></li>)}</ul>
-            </div>
-          )}
-          {issues > 0 && <p className="project-meta">{issues} draft verification {issues === 1 ? "issue" : "issues"} to review in Write.</p>}
+          <p className="help-text">Puts your manuscript in one file, named after the project, with a formatted reference list.</p>
+          {issues > 0 && <p className="project-meta">{issues} {issues === 1 ? "check" : "checks"} to review in Write.</p>}
           {run.isError && <p role="alert" className="reading-error">{run.error.message}</p>}
           {run.data?.warning && <p role="alert" className="reading-error">{run.data.warning}</p>}
           <div className="project-actions">
@@ -146,7 +149,7 @@ function ExportDialog({ project, unsaved, open, close }: {
               ? [...run.data.files].reverse().map((file) => (
                   <a href={`${api}/${id}/exports/${run.data?.id}/${file}`} className="secondary-action" key={file} download>{fileLabels[file] ?? file}</a>
                 ))
-              : <button type="button" className="primary-action" disabled={unsaved.length > 0 || run.isPending} onClick={() => run.mutate()}>
+              : <button type="button" className="primary-action" disabled={run.isPending} onClick={() => run.mutate()}>
                   {run.isPending ? "Preparing…" : "Export draft"}
                 </button>}
           </div>
@@ -169,68 +172,15 @@ type Tab = keyof typeof tabs;
 
 function ProjectWorkspace({ project, projectKey, requestedTab }: { project: ProjectDetails; projectKey: string[]; requestedTab: string | null }) {
   const queryClient = useQueryClient();
-  const pointKey = `reader-point:${project.id}`;
-  const [selection, setSelection] = useState(() => localStorage.getItem(pointKey) ?? undefined);
-  useEffect(() => { if (selection) localStorage.setItem(pointKey, selection); }, [pointKey, selection]);
-  // Decided once, so adding the first section does not move the reader to another tab.
-  const [firstTab] = useState<Tab>(project.nodes.length ? "write" : "papers");
+  // Decided once, so adding the first paper does not move the reader to another tab.
+  const [firstTab] = useState<Tab>(project.nodes.length || project.papers.length ? "write" : "papers");
   const tab = requestedTab && requestedTab in tabs ? requestedTab as Tab : firstTab;
-  const unsavedKey = `drafts:${project.id}`;
-  const [drafts, setDrafts] = useState<Record<string, string>>(() => readUnsaved<Record<string, string>>(unsavedKey) ?? {});
-  useEffect(() => writeUnsaved(unsavedKey, drafts), [unsavedKey, drafts]);
   const remove = useMutation({ mutationFn: () => deleteProject(queryClient, project) });
   const [dialog, setDialog] = useState<"edit" | "export" | null>(null);
-  const selected = project.nodes.find((node) => node.id === selection) ?? firstPoint(project);
-  const unsaved = project.nodes.filter((node) => drafts[node.id] !== undefined && drafts[node.id] !== node.draftMd);
 
   function setProject(value: ProjectDetails) {
     queryClient.setQueryData(projectKey, value);
     void queryClient.invalidateQueries({ queryKey: ["papers"] });
-  }
-
-  async function saveNode(saved: OutlineNode) {
-    queryClient.setQueryData<ProjectDetails>(projectKey, (prior) => {
-      if (!prior) return prior;
-      const updated = prior.nodes.some((node) => node.id === saved.id);
-      const nodes = updated ? prior.nodes.map((node) => node.id === saved.id ? saved : node) : [...prior.nodes, saved];
-      return { ...prior, nodes };
-    });
-    await queryClient.invalidateQueries({ queryKey: projectKey });
-  }
-
-  function setDraft(id: string, value: string | undefined) {
-    setDrafts((previous) => {
-      const next = { ...previous };
-      if (value === undefined) delete next[id];
-      else next[id] = value;
-      return next;
-    });
-  }
-
-  const assignment = useMutation({
-    mutationFn: ({ nodeId, noteIds }: { nodeId: string; noteIds: string[] }) => libraryRequest(
-      `${api}/${project.id}/outline/${nodeId}/notes`, outlineNodeSchema, libraryJson("PUT", { noteIds }),
-    ),
-    onSuccess: saveNode,
-  });
-
-  async function changeAssignment(noteId: string, nodeId: string, remove = false) {
-    const latest = queryClient.getQueryData<ProjectDetails>(projectKey)?.nodes.find((node) => node.id === nodeId);
-    if (!latest?.parentId || assignment.isPending) return false;
-    if (!remove && latest.noteIds.includes(noteId)) return true;
-    const noteIds = remove ? latest.noteIds.filter((id) => id !== noteId) : [...latest.noteIds, noteId];
-    try {
-      await assignment.mutateAsync({ nodeId, noteIds });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async function deleteNode(nodeId: string) {
-    setDraft(nodeId, undefined);
-    setSelection(undefined);
-    await queryClient.invalidateQueries({ queryKey: projectKey });
   }
 
   return (
@@ -252,24 +202,10 @@ function ProjectWorkspace({ project, projectKey, requestedTab }: { project: Proj
       </nav>
       {tab === "papers" && <ProjectPapers project={project} onSave={setProject} />}
       {tab === "evidence" && <EvidenceTable projectId={project.id} />}
-      {tab === "write" && (
-        <div className="project-write">
-          <ProjectOutline project={project} selected={selected} select={setSelection} unsaved={new Set(unsaved.map(({ id }) => id))}
-            onSaveNode={saveNode} assign={changeAssignment} assigning={assignment.isPending} />
-          <ProjectEditor project={project} selected={selected} select={setSelection} drafts={drafts} setDraft={setDraft}
-            onSaveNode={saveNode} onDelete={deleteNode}
-            unassign={(noteId, nodeId) => changeAssignment(noteId, nodeId, true)} assigning={assignment.isPending} />
-          <ProjectNotes project={project} selected={selected} assign={changeAssignment}
-            assigning={assignment.isPending} error={assignment.error?.message} />
-        </div>
-      )}
+      {tab === "write" && <ProjectWrite project={project} onSave={setProject} />}
       {tab === "ask" && <ProjectAsk project={project} />}
       {dialog === "export" && (
-        <ExportDialog project={project} unsaved={unsaved} close={() => setDialog(null)} open={(pointId) => {
-          setSelection(pointId);
-          setDialog(null);
-          navigate(`/projects/${project.id}?tab=write`);
-        }} />
+        <ExportDialog project={project} close={() => setDialog(null)} />
       )}
       {dialog === "edit" && (
         <Dialog title="Edit project" close={() => setDialog(null)} busy={remove.isPending}>
@@ -278,6 +214,7 @@ function ProjectWorkspace({ project, projectKey, requestedTab }: { project: Proj
             void queryClient.invalidateQueries({ queryKey: projectsKey });
             setDialog(null);
           }} />
+          <OwnTextSwitch projectId={project.id} />
           <div className="project-remove">
             <button type="button" className="text-action danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete project</button>
             <small>Its papers stay in your library. You can restore the project in Settings.</small>

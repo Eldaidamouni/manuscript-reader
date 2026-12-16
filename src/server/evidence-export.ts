@@ -12,6 +12,8 @@ export interface EvidenceExport {
 
 export const unconfirmedMark = '[Not confirmed]'
 const unconfirmedNote = `${unconfirmedMark} marks a value that Claude suggested from the paper and nobody has confirmed. Check it before use.`
+export const abstractMark = '[Abstract only]'
+const abstractNote = `${abstractMark} marks a value Claude read from the abstract, not the full paper.`
 const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 const relationships = 'http://schemas.openxmlformats.org/package/2006/relationships'
 const officeRelationship = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -25,12 +27,15 @@ const relations = (items: [string, string][]) => declaration + `<Relationships x
   items.map(([type, target], index) => `<Relationship Id="rId${index + 1}" Type="${officeRelationship}/${type}" Target="${target}"/>`).join('') +
   '</Relationships>'
 
-/** The value to print, with a mark when nobody has confirmed it. */
+/** The value to print, with a mark when nobody has confirmed it, and one when it comes from the abstract only. */
 function printed(row: EvidenceRow, key: SummaryFieldKey, confirmedOnly: boolean) {
   const cell = row.cells[key]
-  if (!cell || (confirmedOnly && cell.status !== 'confirmed')) return { text: '', unconfirmed: false }
-  return { text: cell.text, unconfirmed: cell.status !== 'confirmed' }
+  if (!cell || (confirmedOnly && cell.status !== 'confirmed')) return { text: '', unconfirmed: false, abstract: false }
+  return { text: cell.text, unconfirmed: cell.status !== 'confirmed', abstract: cell.source === 'abstract' }
 }
+
+const marked = ({ text, unconfirmed, abstract }: ReturnType<typeof printed>) =>
+  [unconfirmed ? unconfirmedMark : '', abstract ? abstractMark : '', text].filter(Boolean).join(' ')
 
 const columnName = (index: number): string =>
   (index >= 26 ? columnName(Math.floor(index / 26) - 1) : '') + String.fromCharCode(65 + (index % 26))
@@ -67,8 +72,8 @@ export function evidenceWorkbook({ columns, rows, confirmedOnly }: EvidenceExpor
     rows.map((row) => [
       { value: row.study }, { value: row.title }, { value: row.journal }, { value: row.year }, { value: row.doi },
       ...columns.map((key): Cell => {
-        const { text, unconfirmed } = printed(row, key, confirmedOnly)
-        return unconfirmed ? { value: `${unconfirmedMark} ${text}`, style: 3 } : { value: text }
+        const value = printed(row, key, confirmedOnly)
+        return { value: value.text && marked(value), ...(value.unconfirmed ? { style: 3 } : {}) }
       }),
     ]), 1)
   const sources = rows.flatMap((row) => columns.flatMap((key): Cell[][] => {
@@ -76,9 +81,10 @@ export function evidenceWorkbook({ columns, rows, confirmedOnly }: EvidenceExpor
     if (!text) return []
     const field = row.fields[key]
     const quotes = field?.evidence?.length ? field.evidence : [{ quote: '', pageNumber: field?.pageNumber ?? null }]
+    // A quote from the abstract has no page.
     return quotes.map(({ quote, pageNumber }) => [
       { value: row.study }, { value: row.title }, { value: evidenceColumns[key] }, { value: unconfirmed ? 'Not confirmed' : 'Confirmed', style: unconfirmed ? 3 : 1 },
-      { value: pageNumber }, { value: quote }, { value: unconfirmed ? field?.warning ?? '' : '' },
+      { value: pageNumber ?? (field?.source === 'abstract' ? 'Abstract' : null) }, { value: quote }, { value: unconfirmed ? field?.warning ?? '' : '' },
     ])
   }))
   const font = (extra = '') => `<font>${extra}<sz val="11"/><name val="Calibri"/></font>`
@@ -132,13 +138,16 @@ export function evidenceDocument({ heading, columns, rows, confirmedOnly }: Evid
     `<w:tc><w:tcPr><w:tcW w:w="${widths[index]}" w:type="dxa"/>${shaded ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EDF4"/>' : ''}</w:tcPr>${content}</w:tc>`
   const header = ['Study', ...columns.map((key) => evidenceColumns[key])]
   let hasUnconfirmed = false
+  let hasAbstract = false
   const body = rows.map((row) => {
     const source = [row.title, row.journal].filter(Boolean).join('. ')
     const cells = columns.map((key, index) => {
-      const { text, unconfirmed } = printed(row, key, confirmedOnly)
+      const { text, unconfirmed, abstract } = printed(row, key, confirmedOnly)
       hasUnconfirmed ||= unconfirmed
+      hasAbstract ||= abstract
       return tableCell(index + 1, paragraph([
-        ...(unconfirmed ? [{ text: `${unconfirmedMark} `, bold: true, color: '8A4B00' }] : []), { text },
+        ...(unconfirmed ? [{ text: `${unconfirmedMark} `, bold: true, color: '8A4B00' }] : []),
+        ...(abstract ? [{ text: `${abstractMark} `, bold: true, color: '555555' }] : []), { text },
       ]))
     })
     return `<w:tr>${tableCell(0, paragraph([{ text: row.study, bold: true }]) +
@@ -154,6 +163,7 @@ export function evidenceDocument({ heading, columns, rows, confirmedOnly }: Evid
     `<w:tr><w:trPr><w:tblHeader/></w:trPr>${header.map((label, index) => tableCell(index, paragraph([{ text: label, bold: true }]), true)).join('')}</w:tr>` +
     body.join('') + '</w:tbl>' +
     paragraph(hasUnconfirmed ? [{ text: unconfirmedNote, italic: true, size: 16 }] : []) +
+    (hasAbstract ? paragraph([{ text: abstractNote, italic: true, size: 16 }]) : '') +
     '<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/>' +
     '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr></w:body></w:document>'
   const styles = declaration + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
