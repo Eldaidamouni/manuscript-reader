@@ -37,6 +37,7 @@ import { findPaper, readPages } from './library-store'
 import { hasMisreadSymbols } from '../shared/passages'
 import { misreadSymbolNote } from './evidence'
 import { verifyAnswer } from './verify-ai'
+import { defaultOutputTokens } from './ai-operation'
 
 export type AiOptions = {
   getProvider?: () => LlmProvider | null
@@ -161,7 +162,7 @@ export function registerAiRoutes(
       const sourceText = sourceContext(wholePaper ? 'paper' : input.scope, wholePaper ? paperPages : evidence, hasMisreadSymbols(paperPages) ? '\n\n' + misreadSymbolNote : '')
       const earlier = history.map(({ question, answer }) => question + answer).join('')
       const inputTokens = estimateInputTokens(sourceText + earlier + prompt, answerSystem)
-      const maxOutputTokens = activeProvider.maxOutputTokens ?? 2048
+      const maxOutputTokens = Math.min(activeProvider.maxOutputTokens ?? 2048, defaultOutputTokens)
       const checkedPages = wholePaper ? paperPages : evidence
       let reservation: ReturnType<typeof reserveAiAnswer>
       try {

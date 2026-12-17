@@ -141,7 +141,8 @@ describe("Claude usage", () => {
     await connect();
     const answer = await ask();
     expect(answer).toContain('"costMicros":8000');
-    expect(JSON.parse(received.at(-1)?.body ?? "{}").max_tokens).toBeGreaterThanOrEqual(12_000);
+    // A chat answer keeps its 8,192 tokens and 8,192 of thinking, under the saved key's 16,000 ceiling.
+    expect(JSON.parse(received.at(-1)?.body ?? "{}").max_tokens).toBe(16_384);
     expect(await usage()).toMatchObject({
       costMicros: 8000, unknownCostRequests: 0, inputTokens: 1000, outputTokens: 200, requests: 1,
       features: [{ key: "ask", costMicros: 8000, requests: 1 }],

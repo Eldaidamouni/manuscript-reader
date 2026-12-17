@@ -42,7 +42,7 @@ export function openAiCompatible(config: RemoteLlmConfig, options: OpenAiRequest
         stream: true,
         stream_options: { include_usage: true },
         [options.tokenField]: outputLimit(input, config.maxOutputTokens),
-      }, config.timeoutMs, input.signal);
+      }, config.timeoutMs, input.signal, config.retryDelayMs);
       let usage: LlmUsage | undefined;
       let finished = false;
       for await (const message of events) {

@@ -367,6 +367,11 @@ export function registerReviewRoutes(
 ) {
   const progress = new Map<string, ReviewProgress>()
   const jobId = (projectId: string) => `review:${projectId}`
+  /**
+   * The plan and finished themes of a run that failed, so the next run with the same papers, table, question and model
+   * goes on from there instead of paying for them again. Kept while Reader runs; cleared when a review is saved or deleted.
+   */
+  const unfinished = new Map<string, { key: string; themes: Theme[]; sections: ReviewSection[] }>()
 
   function readProvider() {
     try {
@@ -456,13 +461,23 @@ export function registerReviewRoutes(
       return sentence.concern?.trim() ? { ...checked, concerns: [sentence.concern.trim()] } : checked
     }
 
-    const themes = await ask('review_plan', `${planTask}\n${JSON.stringify(planPayload(question, sent))}`, planJson(keys), (response) => readPlan(response, sent))
-    set({ done: 1, total: 2 + themes.length * 2 })
+    const key = JSON.stringify([inputHash, question, provider.name, provider.model, sent.map(({ facts }) => facts.paperId)])
+    const earlier = unfinished.get(projectId)
+    const kept = earlier?.key === key ? earlier
+      : { key, sections: [], themes: await ask('review_plan', `${planTask}\n${JSON.stringify(planPayload(question, sent))}`, planJson(keys), (response) => readPlan(response, sent)) }
+    unfinished.set(projectId, kept)
+    const { themes } = kept
+    set({ done: 1 + kept.sections.length * 2, total: 2 + themes.length * 2 })
     const fullTextSent = new Map<string, number>()
     const sections: ReviewSection[] = []
-    for (const theme of themes) {
-      set({ step: 'write', current: theme.title })
+    for (const [index, theme] of themes.entries()) {
+      // Run for a finished theme too, so the later themes are sent the same texts.
       const { context, sources: read } = themeContext(question, theme, sent, fullTextSent)
+      if (kept.sections[index]) {
+        sections.push(kept.sections[index])
+        continue
+      }
+      set({ step: 'write', current: theme.title })
       const about = { theme: { title: theme.title, focus: theme.focus, studies: theme.papers } }
       const draft = await ask('review_section', `${sectionTask}\n${JSON.stringify(about)}`, sectionJson(keys),
         (response) => readReply(sectionReplySchema, response, 'a section'), context)
@@ -473,16 +488,19 @@ export function registerReviewRoutes(
         const prompt = `${critiqueTask}\n${JSON.stringify({ ...about, draft: draftOf(draft) })}`
         final = await ask('review_critique', prompt, sectionJson(keys, true), (response) => readReply(sectionReplySchema, response, 'a second reading'), context)
       } catch (error) {
-        // A stop, a budget limit or a change of AI access ends the review; a reply Reader cannot read twice keeps the draft.
-        const unreadable = (error instanceof ReaderError && error.status === 502) || error instanceof LlmProviderError
+        // A stop, a budget limit, a change of AI access or a request the provider never answered or refused ends the
+        // review, so the next run reads this theme again; a reply Reader cannot read twice keeps the draft.
+        const unreadable = (error instanceof ReaderError && error.status === 502) || (error instanceof LlmProviderError && error.billable)
         if (signal.aborted || !unreadable) throw error
         secondReading = false
       }
       set({ done: (progress.get(projectId)?.done ?? 0) + 1 })
-      sections.push({
+      const section: ReviewSection = {
         id: ulid(), title: theme.title, focus: theme.focus, strength: final.strength, strengthReason: final.strengthReason, secondReading, sources: read,
         paragraphs: final.paragraphs.map(({ sentences }) => sentences.map(check)).filter((paragraph) => paragraph.length > 0),
-      })
+      }
+      sections.push(section)
+      kept.sections.push(section)
     }
 
     set({ step: 'summary', current: null })
@@ -512,6 +530,7 @@ export function registerReviewRoutes(
     }
     db.insert(projectReviews).values({ id: ulid(), projectId, question, ...values })
       .onConflictDoUpdate({ target: projectReviews.projectId, set: values }).run()
+    unfinished.delete(projectId)
   }
 
   app.get('/api/projects/:id/review', (context) => {
@@ -551,7 +570,9 @@ export function registerReviewRoutes(
         finish(null)
       } catch (error) {
         if (!signal.aborted && !(error instanceof ReaderError)) console.error(`Reader could not write a review (${error instanceof Error ? error.name : 'unknown'}).`)
-        finish(errorMessage(error, signal.aborted))
+        const done = unfinished.get(project.id)?.sections.length ?? 0
+        const resume = done === 0 ? '' : ` The ${done === 1 ? 'finished theme is' : `${done} finished themes are`} kept: Write review goes on from there while Reader stays open.`
+        finish(errorMessage(error, signal.aborted) + resume)
       }
     })
     return context.json(reviewView(project.id), 202)
@@ -570,6 +591,7 @@ export function registerReviewRoutes(
     db.update(projectReviews).set({ inputHash: null, paperIds: [], content: null, provider: null, model: null, updatedAt: new Date() })
       .where(eq(projectReviews.projectId, project.id)).run()
     progress.delete(project.id)
+    unfinished.delete(project.id)
     return context.body(null, 204)
   })
 }

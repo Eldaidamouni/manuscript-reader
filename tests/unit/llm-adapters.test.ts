@@ -26,6 +26,11 @@ const server = createServer(async (request, response) => {
     return;
   }
   if (request.url === "/timeout/chat/completions") return;
+  // A connection the far side drops before answering: always, or only the first two times.
+  if (request.url === "/drop-always/v1/messages" || (request.url === "/drop-twice/v1/messages" && received.length <= 2)) {
+    request.socket.destroy();
+    return;
+  }
   response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
   if (request.url === "/bad/messages") {
     response.end('event: error\ndata: {"type":"error","error":{"message":"private upstream details"}}\n\n');
@@ -36,7 +41,7 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const fixture = request.url === "/anthropic/v1/messages" ? "anthropic" : "openai";
+  const fixture = request.url?.endsWith("/v1/messages") ? "anthropic" : "openai";
   const recorded = await readFile(new URL(`../fixtures/llm/${fixture}.sse`, import.meta.url), "utf8");
   const bytes = Buffer.from(recorded.replaceAll("\n", "\r\n"));
   const splitPoints = [bytes.indexOf("\r") + 1, bytes.indexOf(Buffer.from("é")) + 1]
@@ -159,6 +164,32 @@ describe("recorded LLM streaming adapters", () => {
     await expect(collect(anthropic)).rejects.toThrow("The AI provider could not complete the request.");
     const partial = configured({ LLM_BASE_URL: `${origin}/partial` });
     await expect(collect(partial)).rejects.toThrow("The AI provider ended the response early.");
+  });
+
+  it("sends a request again after a wait when the connection drops before any answer, three times at most", async () => {
+    const anthropic = (path: string) => configured({
+      LLM_PROVIDER: "anthropic", LLM_BASE_URL: `${origin}/${path}/v1/`, LLM_API_KEY: "fixture-key", LLM_RETRY_DELAY_MS: "5",
+    });
+    await expect(collect(anthropic("drop-twice"))).resolves.toContainEqual({ type: "text", text: "answer." });
+    expect(received).toHaveLength(3);
+    expect(new Set(received.map(({ body }) => JSON.stringify(body))).size).toBe(1);
+
+    received.length = 0;
+    const started = Date.now();
+    // The message names the network error's code, never its text.
+    await expect(collect(anthropic("drop-always"))).rejects.toThrow(/^Reader could not reach the AI provider \([A-Z_]+\)\. Check your connection\.$/);
+    expect(received).toHaveLength(4);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(5 * (1 + 4 + 10));
+
+    // A stop during a wait ends it at once, without another request.
+    received.length = 0;
+    const stop = new AbortController();
+    const slow = configured({ LLM_PROVIDER: "anthropic", LLM_BASE_URL: `${origin}/drop-always/v1/`, LLM_API_KEY: "fixture-key", LLM_RETRY_DELAY_MS: "60000" });
+    const run = collect(slow, { ...input, signal: stop.signal });
+    while (received.length < 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    stop.abort();
+    await expect(run).rejects.toThrow("The AI request was canceled.");
+    expect(received).toHaveLength(1);
   });
 
   it("enforces request timeouts and does not call HTTP for an already aborted input", async () => {

@@ -97,7 +97,8 @@ export function createAiConnection(dataDirectory: string) {
       const credentials = saved()
       return credentials && getConfiguredProvider({
         LLM_PROVIDER: 'anthropic', LLM_BASE_URL: baseUrl(), LLM_API_KEY: credentials.apiKey, LLM_MODEL: credentials.model,
-        LLM_MAX_OUTPUT_TOKENS: process.env.LLM_MAX_OUTPUT_TOKENS || '8192',
+        // The ceiling for any one task; each task asks for its own allowance under it (a review's second reading, up to 16,000).
+        LLM_MAX_OUTPUT_TOKENS: process.env.LLM_MAX_OUTPUT_TOKENS || '16000',
         LLM_THINKING_TOKENS: process.env.LLM_THINKING_TOKENS || '8192',
         LLM_TIMEOUT_MS: process.env.LLM_TIMEOUT_MS || '300000',
       })

@@ -50,6 +50,8 @@ export interface RemoteLlmConfig {
   timeoutMs: number;
   maxOutputTokens: number;
   thinkingTokens?: number;
+  /** The first wait before sending a request again that never reached the provider. */
+  retryDelayMs?: number;
 }
 
 export class LlmConfigurationError extends Error {

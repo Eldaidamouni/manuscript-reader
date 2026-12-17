@@ -54,7 +54,8 @@ export function getConfiguredProvider(env: NodeJS.ProcessEnv = process.env): Llm
   const timeoutMs = positiveSetting(env, "LLM_TIMEOUT_MS", 120_000, 600_000);
   const thinkingTokens = env.LLM_THINKING_TOKENS?.trim()
     ? positiveSetting(env, "LLM_THINKING_TOKENS", 1, 64_000) : undefined;
-  const config = { baseUrl, apiKey, model, timeoutMs, maxOutputTokens, thinkingTokens };
+  const retryDelayMs = positiveSetting(env, "LLM_RETRY_DELAY_MS", 1_000, 60_000);
+  const config = { baseUrl, apiKey, model, timeoutMs, maxOutputTokens, thinkingTokens, retryDelayMs };
   if (provider === "anthropic") {
     if (!apiKey) throw new LlmConfigurationError("Set LLM_API_KEY to use the Anthropic adapter.");
     return anthropic({ ...config, apiKey });

@@ -12,6 +12,9 @@ type TokenUsage = { inputTokens: number; outputTokens: number } & CachedTokens
 
 export { AiBudgetError }
 
+/** A task's output allowance when it names none, under the provider's ceiling (16,000 for a saved Claude key since 0.2.16). */
+export const defaultOutputTokens = 8192
+
 export async function runAiOperation(
   db: ReaderDatabase,
   provider: LlmProvider,
@@ -31,7 +34,7 @@ export async function runAiOperation(
 ) {
   const { task, system, prompt, signal, authorize } = options
   const providerLimit = provider.maxOutputTokens ?? 2048
-  const maxOutputTokens = Math.min(providerLimit, options.maxOutputTokens ?? providerLimit)
+  const maxOutputTokens = Math.min(providerLimit, options.maxOutputTokens ?? defaultOutputTokens)
   const inputTokens = estimateInputTokens(prompt + (options.context ?? ''), system)
   const id = ulid()
   db.transaction((tx) => {

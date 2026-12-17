@@ -333,6 +333,90 @@ describe("M78 Review", () => {
     }, () => provider);
   });
 
+  it("goes on from the plan and finished themes after a failure, without asking for them again", async () => {
+    const { provider, stream } = recorded();
+    const real = stream.getMockImplementation()!;
+    const failing = (task: string) => stream.mockImplementation((input) => input.prompt.startsWith(task) ? unreadable(input) : real(input));
+    const tasks = () => stream.mock.calls.map(([{ prompt }]) => prompt.split("\n", 1)[0]);
+    await withApp(async ({ db, call }) => {
+      const { projectId } = seed(db);
+      await call("PUT", `/api/projects/${projectId}/review/question`, { question: "How does the marker relate to outcomes?" });
+
+      // The section fails twice: only the plan is done, so the next run starts at the section.
+      failing("TASK: REVIEW_SECTION");
+      await call("POST", `/api/projects/${projectId}/review`);
+      const first = await finished(call, projectId);
+      expect(first.progress.error).toMatch(/^Claude did not return a section Reader could read\. The previous review is kept\.$/);
+      expect(first.review).toBeNull();
+
+      // The summary fails twice: the theme is finished and kept, and the message says so.
+      stream.mockClear();
+      failing("TASK: REVIEW_SUMMARY");
+      await call("POST", `/api/projects/${projectId}/review`);
+      const second = await finished(call, projectId);
+      expect(tasks()).toEqual(["TASK: REVIEW_SECTION", "TASK: REVIEW_CRITIQUE", "TASK: REVIEW_SUMMARY", "TASK: REVIEW_SUMMARY"]);
+      expect(second.progress.error).toContain("The finished theme is kept: Write review goes on from there while Reader stays open.");
+      expect(second.review).toBeNull();
+
+      // Only the summary is asked for, and the saved review has the theme written before.
+      stream.mockClear();
+      stream.mockImplementation(real);
+      await call("POST", `/api/projects/${projectId}/review`);
+      const third = await finished(call, projectId);
+      expect(third.progress).toMatchObject({ error: null, done: 4, total: 4 });
+      expect(tasks()).toEqual(["TASK: REVIEW_SUMMARY"]);
+      expect(third.review?.sections).toHaveLength(1);
+
+      // Once saved, nothing is kept: the next run starts again from the plan.
+      stream.mockClear();
+      await call("POST", `/api/projects/${projectId}/review`);
+      await finished(call, projectId);
+      expect(tasks()[0]).toBe("TASK: REVIEW_PLAN");
+    }, () => provider);
+  });
+
+  it("stops when the second reading never reaches Claude, and the next run writes that theme again", async () => {
+    const { provider, stream } = recorded();
+    const real = stream.getMockImplementation()!;
+    const unreached: LlmProvider["stream"] = async function* () {
+      yield* [];
+      throw new LlmProviderError("Reader could not reach the AI provider (ECONNRESET). Check your connection.", { billable: false });
+    };
+    await withApp(async ({ db, call }) => {
+      const { projectId } = seed(db);
+      stream.mockImplementation((input) => input.prompt.startsWith("TASK: REVIEW_CRITIQUE") ? unreached(input) : real(input));
+      await call("POST", `/api/projects/${projectId}/review`);
+      const failed = await finished(call, projectId);
+      expect(failed.progress.error).toMatch(/^Reader could not reach the AI provider \(ECONNRESET\)\. Check your connection\. The previous review is kept\.$/);
+      expect(failed.review).toBeNull();
+
+      stream.mockClear();
+      stream.mockImplementation(real);
+      await call("POST", `/api/projects/${projectId}/review`);
+      const done = await finished(call, projectId);
+      expect(stream.mock.calls.map(([{ prompt }]) => prompt.split("\n", 1)[0])).toEqual(["TASK: REVIEW_SECTION", "TASK: REVIEW_CRITIQUE", "TASK: REVIEW_SUMMARY"]);
+      expect(done.review?.sections[0].secondReading).toBe(true);
+    }, () => provider);
+  });
+
+  it("starts again from the plan when the question changed since the failure", async () => {
+    const { provider, stream } = recorded();
+    const real = stream.getMockImplementation()!;
+    await withApp(async ({ db, call }) => {
+      const { projectId } = seed(db);
+      stream.mockImplementation((input) => input.prompt.startsWith("TASK: REVIEW_SUMMARY") ? unreadable(input) : real(input));
+      await call("POST", `/api/projects/${projectId}/review`);
+      expect((await finished(call, projectId)).progress.error).toContain("finished theme is kept");
+
+      stream.mockClear();
+      stream.mockImplementation(real);
+      await call("PUT", `/api/projects/${projectId}/review/question`, { question: "A different question" });
+      await call("POST", `/api/projects/${projectId}/review`);
+      expect((await finished(call, projectId)).progress.error).toBeNull();
+      expect(stream.mock.calls[0][0].prompt.split("\n", 1)[0]).toBe("TASK: REVIEW_PLAN");
+    }, () => provider);
+  });
+
   it("will not start a review that could cost more than is left of the month's dollar limit", async () => {
     const { provider, stream } = recorded();
     await withApp(async ({ db, call }) => {

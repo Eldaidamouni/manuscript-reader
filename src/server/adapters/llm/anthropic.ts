@@ -68,7 +68,7 @@ export function anthropic(config: RemoteLlmConfig & { apiKey: string }): LlmProv
           ...(input.effort ? { effort: input.effort } : {}),
           ...(input.schema ? { format: { type: "json_schema", schema: input.schema } } : {}),
         } } : {}),
-      }, config.timeoutMs, input.signal);
+      }, config.timeoutMs, input.signal, config.retryDelayMs);
       let tokens: z.infer<typeof usage> = {};
       let stopped = false;
       let stopReason: string | null | undefined;

@@ -9,8 +9,8 @@
     "paper_summary_abstract": { "maxOutputTokens": 4000, "effort": "low", "expectedOutputTokens": 2000 },
     "paper_quotes": { "maxOutputTokens": 4000, "effort": "low", "expectedOutputTokens": 800 },
     "review_plan": { "maxOutputTokens": 8000, "expectedOutputTokens": 8000 },
-    "review_section": { "maxOutputTokens": 8000, "expectedOutputTokens": 8000 },
-    "review_critique": { "maxOutputTokens": 8000, "expectedOutputTokens": 8000 },
+    "review_section": { "maxOutputTokens": 16000, "expectedOutputTokens": 16000 },
+    "review_critique": { "maxOutputTokens": 16000, "expectedOutputTokens": 16000 },
     "review_summary": { "maxOutputTokens": 8000, "expectedOutputTokens": 8000 }
   },
   "models": [
