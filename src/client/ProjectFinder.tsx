@@ -8,6 +8,7 @@ import { projectDetailsSchema } from "../shared/projects";
 import type { ProjectDetails } from "../shared/projects";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 import { formatCost } from "./money";
+import ListFinder from "./ListFinder";
 import { showToast } from "./toasts";
 import { readUnsaved, writeUnsaved } from "./unsaved";
 import "./literature.css";
@@ -191,10 +192,33 @@ export default function ProjectFinder({ project, onSave, close }: { project: Pro
     wasRunning.current = running;
   }, [running, queryClient]);
   const search = state.data?.search;
+  // Search a topic, or find the papers of a pasted list (M68). The choice is kept per project.
+  const modeKey = `project-find-mode:${project.id}`;
+  const [mode, setMode] = useState<"topic" | "list">(() => readUnsaved<string>(modeKey) === "list" ? "list" : "topic");
+  useEffect(() => writeUnsaved(modeKey, mode), [modeKey, mode]);
+  const modes = (
+    <div className="finder-modes" role="radiogroup" aria-label="How to find articles">
+      {([["topic", "Search a topic"], ["list", "Find these papers"]] as const).map(([value, label]) => (
+        <label key={value} data-checked={mode === value}>
+          <input type="radio" name={`finder-mode-${project.id}`} checked={mode === value} onChange={() => setMode(value)} />{label}
+        </label>
+      ))}
+    </div>
+  );
 
+  if (mode === "list") {
+    return (
+      <section className="project-tab" aria-label="Find articles">
+        <button type="button" className="text-action finder-back" onClick={close}><ArrowLeft size={15} aria-hidden="true" />Project papers</button>
+        {modes}
+        <ListFinder project={project} onSave={onSave} close={close} />
+      </section>
+    );
+  }
   return (
     <section className="project-tab" aria-label="Find articles">
       <button type="button" className="text-action finder-back" onClick={close}><ArrowLeft size={15} aria-hidden="true" />Project papers</button>
+      {modes}
       {state.isPending && <p role="status">Loading…</p>}
       {state.isError && <p className="reading-error" role="alert">{state.error.message}</p>}
       {state.data?.error && <p className="reading-error" role="alert">{state.data.error}</p>}

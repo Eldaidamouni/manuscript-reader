@@ -120,6 +120,16 @@ function scriptedAnswer(prompt: string): string {
       differ: [{ text: "One paper was larger.", reason: "", cites: [design(second)] }],
     });
   }
+  if (prompt.startsWith("TASK: READ_CITATIONS")) {
+    // Author block, title, journal, year: the title is the second sentence of each citation.
+    return JSON.stringify({ citations: [...prompt.matchAll(/^\[(\d+)\] (.*)$/gm)].map(([, n, citation]) => {
+      const parts = citation.split(/\.\s+/);
+      return {
+        n: Number(n), title: parts.length > 1 ? parts[1] : parts[0], firstAuthor: parts.length > 1 ? parts[0].split(/[\s,]+/)[0] : null,
+        year: Number(/\b(19|20)\d{2}\b/.exec(citation)?.[0]) || null, journal: parts[2] ?? null,
+      };
+    }) });
+  }
   if (prompt.startsWith("TASK: RANK_ARTICLES")) {
     const wanted = Number(/^Requested number: (\d+)$/m.exec(prompt)?.[1]);
     const pmids = [...prompt.matchAll(/^PMID (\d+)$/gm)].map((match) => match[1]);

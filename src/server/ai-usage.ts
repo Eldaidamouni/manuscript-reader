@@ -20,6 +20,7 @@ const featureLabels: Record<string, string> = {
   rank_articles: 'Ranking articles for a project',
   evidence_query: 'Stronger-evidence searches',
   rank_stronger_evidence: 'Ranking stronger evidence',
+  read_citations: 'Reading pasted citations',
 }
 
 type UsageRow = AiUsage['recent'][number]

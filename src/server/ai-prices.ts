@@ -65,3 +65,15 @@ export function rankingCost(getProvider: () => LlmProvider | null, count: number
     return null
   }
 }
+
+/** Likely cost of reading pasted citations (M68): about a token per four characters in, and 70 tokens a citation out. */
+export function citationReadingCost(getProvider: () => LlmProvider | null, entries: string[]) {
+  if (!entries.length) return 0
+  try {
+    const provider = getProvider()
+    const characters = entries.reduce((sum, entry) => sum + entry.length + 8, 0)
+    return provider && costMicros(provider, Math.ceil(characters / 4) + 400, entries.length * 70 + 100)
+  } catch {
+    return null
+  }
+}

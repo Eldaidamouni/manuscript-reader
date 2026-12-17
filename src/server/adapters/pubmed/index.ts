@@ -178,8 +178,20 @@ function createFakePubMedProvider(): PubMedProvider {
     },
     async search(term, signal) {
       signal?.throwIfAborted();
-      if (!/orthostatic|hypotension|cardiovascular|coronary|mortality|\bfixture\b|38682102/i.test(term)) return [];
-      return read();
+      // The searches the older tests use answer with every fixture, as before.
+      if (/orthostatic|hypotension|cardiovascular|coronary|mortality|\bfixture\b|38682102/i.test(term) && !/\[(doi|pmc)\]/i.test(term)) return read();
+      // Field searches (M68): every [ti] word in the title, a [doi] or a [pmc] id.
+      const fields = [...term.matchAll(/"?([^"\s]+)"?\[(ti|doi|pmc)\]/gi)];
+      if (fields.length) {
+        const records = await read();
+        return records.filter((record) => fields.every(([, value, field]) => {
+          const wanted = value.toLowerCase();
+          if (field.toLowerCase() === "doi") return record.doi?.toLowerCase() === wanted;
+          if (field.toLowerCase() === "pmc") return record.pmcid?.toLowerCase() === wanted;
+          return record.title.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.includes(wanted) ?? false;
+        }));
+      }
+      return [];
     },
     async byPmid(pmid, signal) {
       signal?.throwIfAborted();

@@ -43,6 +43,8 @@ interface CrossrefConfig {
 
 export interface CrossrefProvider {
   byDoi(doi: string, signal?: AbortSignal): Promise<ReferenceMetadata | null>;
+  /** Crossref's best matches for a citation written out (M68). Each one is checked by the caller before it is used. */
+  search?(citation: string, signal?: AbortSignal, rows?: number): Promise<ReferenceMetadata[]>;
 }
 
 export class CrossrefProviderError extends Error {
@@ -82,8 +84,26 @@ function plainText(value: string): string {
 
 export function parseCrossrefWork(raw: string, requestedDoi: string): ReferenceMetadata | null {
   const { status, message } = workSchema.parse(JSON.parse(raw));
+  if (status !== "ok" || lookupDoi(message.DOI) !== requestedDoi) return null;
+  return crossrefItem(message);
+}
+
+const searchSchema = z.object({ status: z.string(), message: z.object({ items: z.array(z.unknown()) }) });
+
+/** The works of a Crossref search; works it cannot read are left out. */
+export function parseCrossrefSearch(raw: string): ReferenceMetadata[] {
+  const { status, message } = searchSchema.parse(JSON.parse(raw));
+  if (status !== "ok") return [];
+  return message.items.flatMap((item) => {
+    const parsed = workSchema.shape.message.safeParse(item);
+    const work = parsed.success ? crossrefItem(parsed.data) : null;
+    return work ? [work] : [];
+  });
+}
+
+function crossrefItem(message: z.infer<typeof workSchema>["message"]): ReferenceMetadata | null {
   const doi = lookupDoi(message.DOI);
-  if (status !== "ok" || doi !== requestedDoi) return null;
+  if (!doi) return null;
 
   const title = plainText(message.title?.find((value) => value.trim()) ?? "");
   if (!title) return null;
@@ -138,6 +158,28 @@ export function createCrossrefProvider(config: CrossrefConfig, request: FetchReq
         throw new CrossrefProviderError();
       }
     },
+    async search(citation, signal, rows = 5) {
+      const endpoint = new URL("works", config.baseUrl);
+      endpoint.searchParams.set("query.bibliographic", citation.slice(0, 2000));
+      endpoint.searchParams.set("rows", String(Math.min(Math.max(rows, 1), 20)));
+      if (config.email) endpoint.searchParams.set("mailto", config.email);
+      try {
+        const response = await request(endpoint, {
+          headers: { accept: "application/json", "user-agent": "Reader/1.0" },
+          redirect: "error",
+          signal: requestSignal(config.timeoutMs, signal),
+        });
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => undefined);
+          throw new CrossrefProviderError(`Crossref returned HTTP ${response.status}.`);
+        }
+        return parseCrossrefSearch(await boundedText(response, maxMetadataBytes));
+      } catch (error) {
+        if (error instanceof CrossrefProviderError) throw error;
+        if (signal?.aborted) throw new CrossrefProviderError("The Crossref request was canceled.");
+        throw new CrossrefProviderError();
+      }
+    },
   };
 }
 
@@ -153,6 +195,13 @@ function fakeCrossref(): CrossrefProvider {
       const fixture = doi ? fixtures[doi] : undefined;
       if (!doi || !fixture) return null;
       return parseCrossrefWork(await readFile(fixture, { encoding: "utf8", signal }), doi);
+    },
+    // The fixtures whose title words all appear in the citation.
+    async search(citation, signal) {
+      const words = (text: string) => text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [];
+      const said = new Set(words(citation));
+      const works = await Promise.all(Object.keys(fixtures).map(async (doi) => parseCrossrefWork(await readFile(fixtures[doi], { encoding: "utf8", signal }), doi)));
+      return works.filter((work) => work !== null && words(work.title).every((word) => said.has(word))) as ReferenceMetadata[];
     },
   };
 }
