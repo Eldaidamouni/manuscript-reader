@@ -31,10 +31,18 @@ export function reviewSource({ paperId, design, pages, abstract, values }: {
   }
 }
 
-/** A sentence as Claude wrote it: tokens `[@key]` in its text, and for each token, in order, the paper's key and quotes. */
+/**
+ * A sentence as Claude wrote it: tokens `[@key]` in its text, and its cites, each a paper's key and quotes. Claude is asked
+ * for one cite per token in order; Reader pairs them by key and places a cite without a token at the end of the sentence.
+ */
 export interface ReviewReplySentence { text: string; cites: { paper: string; quotes: string[] }[] }
 
 const token = /\s?\[@([0-9A-Za-z_-]+)\]/gu
+/** A study key as Reader writes it, p03, also from P3 or p003. */
+const keyOf = (written: string) => {
+  const number = /^p0*(\d+)$/iu.exec(written)?.[1]
+  return number ? `p${number.padStart(2, '0')}` : written
+}
 const short = (text: string) => text.length > 90 ? `${text.slice(0, 87)}…` : text
 
 /**
@@ -47,30 +55,46 @@ export function verifyReviewSentence(reply: ReviewReplySentence, sources: Map<st
   const add = (issue: ReviewIssue) => { if (!issues.some(({ code, message }) => code === issue.code && message === issue.message)) issues.push(issue) }
   const cites: ReviewCite[] = []
   const cited: ReviewSource[] = []
-  let index = 0
+  // The reply's cites are the citations: the answer format allows only keys of papers that were sent. A token in the text
+  // only places one; it is paired with an unused cite of the same paper, whatever their order.
+  const pending = reply.cites.map((cite) => ({ ...cite, used: false }))
   let unknown = false
-  const text = reply.text.replace(token, (whole, key: string) => {
-    const cite = reply.cites[index]
-    index += 1
-    const source = cite && cite.paper === key ? sources.get(key) : undefined
-    if (!cite || !source) {
-      unknown = true
-      return ''
-    }
-    const quotes = cite.quotes.map((quote) => quote.trim()).filter(Boolean).map((quote) => {
+  const accept = (key: string, quotes: string[]) => {
+    const source = sources.get(key)!
+    const checked = quotes.map((quote) => quote.trim()).filter(Boolean).map((quote) => {
       const page = source.pages.find((candidate) => pageContains(candidate, quote))
       if (page) return { text: quote, pageNumber: page.pageNumber, found: true }
       const found = !!source.abstract && pageContains(source.abstract, quote)
       if (!found) add({ code: 'quote-not-found', message: `Quote not found in the paper: “${short(quote)}”` })
       return { text: quote, pageNumber: null, found }
     })
-    if (!quotes.length) add({ code: 'no-quote', message: 'A citation has no quote from its paper.' })
-    cites.push({ paperId: source.paperId, quotes })
+    const earlier = cites.find(({ paperId }) => paperId === source.paperId)
+    if (earlier) {
+      earlier.quotes.push(...checked)
+      return null
+    }
+    if (!checked.length) add({ code: 'no-quote', message: 'A citation has no quote from its paper.' })
+    cites.push({ paperId: source.paperId, quotes: checked })
     cited.push(source)
-    return whole.replace(`[@${key}]`, `[@${source.paperId}]`)
-  }).replace(/\s+([.,;:])/gu, '$1')
-  // Cites without a token, or for a paper that was not sent, are left out too.
-  if (unknown || reply.cites.length > index) {
+    return `[@${source.paperId}]`
+  }
+  let text = reply.text.replace(token, (whole, written: string) => {
+    const key = keyOf(written)
+    if (!sources.has(key)) {
+      unknown = true
+      return ''
+    }
+    // A token for a sent paper with no cite stays a citation, without quotes, and says so.
+    const cite = pending.find((candidate) => !candidate.used && keyOf(candidate.paper) === key)
+    if (cite) cite.used = true
+    const placed = accept(key, cite?.quotes ?? [])
+    return placed ? whole.replace(`[@${written}]`, placed) : ''
+  })
+  // A cite whose token Claude left out is placed at the end of the sentence; one for a paper that was not sent is dropped.
+  const left = pending.filter(({ used, paper }) => !used && sources.has(keyOf(paper))).map(({ paper, quotes }) => accept(keyOf(paper), quotes)).filter(Boolean)
+  if (left.length) text = text.replace(/\s*([.!?;:]?)\s*$/u, ` ${left.join(' ')}$1`)
+  text = text.replace(/\s+([.,;:])/gu, '$1')
+  if (unknown || pending.some(({ used, paper }) => !used && !sources.has(keyOf(paper)))) {
     add({ code: 'unknown-paper', message: 'Cites a paper that was not sent. Reader removed the citation.' })
   }
 

@@ -169,7 +169,7 @@ describe("M78 Review", () => {
       expect(review.stale).toBe(false);
       expect(review.sections).toHaveLength(1);
       expect(review.sections[0]).toMatchObject({ strength: "mixed", secondReading: true });
-      expect(codesOf(done)).toEqual(["causal-wording", "number-not-found", "quote-not-found"]);
+      expect(codesOf(done)).toEqual(["causal-wording", "no-quote", "number-not-found", "quote-not-found"]);
       const [clean] = review.sections[0].paragraphs[0];
       expect(clean.issues).toEqual([]);
       expect(clean.text).toContain(`[@${a}]`);

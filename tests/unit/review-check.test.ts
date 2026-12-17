@@ -91,10 +91,46 @@ describe("M78 Reader's checks of a review sentence", () => {
     expect(check("The HR was 1.32 (1.10-1.58) per SD [@p01].", [{ paper: "p01", quotes: ["after full adjustment"] }]).issues).toEqual([]);
   });
 
-  it("pairs tokens and cites in order, and flags a token left without a cite", () => {
-    const sentence = check("Both agreed [@p01] [@p02].", [{ paper: "p01", quotes: ["prospective cohort"] }]);
-    expect(codes(sentence)).toEqual(["unknown-paper"]);
-    expect(sentence.text).toBe("Both agreed [@PAPER-A].");
+  it("keeps a token for a sent paper that has no cite as a citation without quotes, and flags it (M80)", () => {
+    // The other reading of the 0.2.16 run: tokens in the text and an empty cites list. Both kinds of failure now show.
+    const sentence = check("Both agreed [@p01] [@P2].", [{ paper: "p01", quotes: ["prospective cohort"] }]);
+    expect(codes(sentence)).toEqual(["no-quote"]);
+    expect(sentence.text).toBe("Both agreed [@PAPER-A] [@PAPER-B].");
+    expect(sentence.cites).toEqual([
+      { paperId: "PAPER-A", quotes: [expect.objectContaining({ found: true })] }, { paperId: "PAPER-B", quotes: [] },
+    ]);
+    const none = check("A cohort followed 4,812 adults [@p01].", []);
+    expect(codes(none)).toEqual(["no-quote"]);
+    expect(none.cites).toEqual([{ paperId: "PAPER-A", quotes: [] }]);
+  });
+
+  it("places a cite whose token Claude left out of the text at the end of the sentence, and checks it (M80)", () => {
+    // One reading of a real review in which every citation was dropped: cites with quotes, but no token in the text.
+    const sentence = check("Each SD higher troponin was associated with heart failure (HR 1.32, 95% CI 1.10-1.58).", [
+      { paper: "p01", quotes: ["Each SD higher troponin was associated with heart\nfailure (HR 1.32, 95% CI 1.10-1.58)"] },
+    ]);
+    expect(sentence.issues).toEqual([]);
+    expect(sentence.text).toBe("Each SD higher troponin was associated with heart failure (HR 1.32, 95% CI 1.10-1.58) [@PAPER-A].");
+    expect(sentence.cites).toEqual([{ paperId: "PAPER-A", quotes: [expect.objectContaining({ pageNumber: 2, found: true })] }]);
+
+    const two = check("Both designs found it", [
+      { paper: "p01", quotes: ["prospective cohort"] }, { paper: "p02", quotes: ["NT-proBNP predicted death"] }, { paper: "p01", quotes: ["incident heart failure"] },
+    ]);
+    expect(two.text).toBe("Both designs found it [@PAPER-A] [@PAPER-B]");
+    expect(two.cites.map(({ paperId, quotes }) => [paperId, quotes.length])).toEqual([["PAPER-A", 2], ["PAPER-B", 1]]);
+    expect(two.issues).toEqual([]);
+
+    // A left-out cite for a study that was not sent is still flagged.
+    expect(codes(check("A cohort agreed.", [{ paper: "p09", quotes: ["anything"] }]))).toEqual(["unknown-paper"]);
+  });
+
+  it("pairs each token with a cite of the same study, whatever the cites' order (M80)", () => {
+    const sentence = check("The registry [@p02] and the cohort [@p01] agreed.", [
+      { paper: "p01", quotes: ["prospective cohort"] }, { paper: "p02", quotes: ["NT-proBNP predicted death"] },
+    ]);
+    expect(sentence.issues).toEqual([]);
+    expect(sentence.text).toBe("The registry [@PAPER-B] and the cohort [@PAPER-A] agreed.");
+    expect(sentence.cites.map(({ paperId }) => paperId)).toEqual(["PAPER-B", "PAPER-A"]);
   });
 
   it("ignores the digits of a real paper id in a token when checking numbers", () => {

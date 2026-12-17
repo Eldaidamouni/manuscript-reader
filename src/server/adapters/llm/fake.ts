@@ -111,10 +111,13 @@ function reviewSection(script: string) {
   const number = /\d[\d,.]*\d|\d/.exec(quote)?.[0] ?? "";
   const cite = (study: ReviewStudy | undefined, quotes: string[]) => study ? [{ paper: study.key, quotes }] : [];
   const sentences: ReviewReplySentence[][] = [[
-    { text: `Higher values were associated with the outcome (${number}) [@${first?.key}].`, cites: cite(first, [quote]) },
+    // A cite without its token, as a real reply may give: Reader places it at the end of the sentence (M80).
+    { text: `Higher values were associated with the outcome (${number}).`, cites: cite(first, [quote]) },
     { text: `The effect was 987654 in every group [@${first?.key}].`, cites: cite(first, [quote]) },
   ], [
     { text: `The marker causes poor outcomes [@${first?.key}].`, cites: cite(first, [quote]) },
+    // A token with no cite: kept as a citation without quotes and flagged (M80).
+    { text: `Its design was described in full [@${first?.key}].`, cites: [] },
     ...second ? [{ text: `A second study reached a similar conclusion [@${second.key}].`, cites: cite(second, ["FAKE QUOTE NOT IN PAPER"]) }] : [],
   ]];
   return { strength: "mixed", strengthReason: "The studies differ in design and population.", paragraphs: sentences.map((items) => ({ sentences: items })) };
