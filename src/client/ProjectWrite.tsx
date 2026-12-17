@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { FileUp, History, Quote, Sparkles } from "lucide-react";
+import { FileUp, History, Maximize2, Minimize2, NotebookPen, Quote, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useFullscreen } from "./useFullscreen";
 import { styleLook } from "../shared/citations";
 import {
   manuscriptSchema, type Manuscript, type ManuscriptCheckKind, type ManuscriptIssue, type ProjectDetails, type StudySentence,
@@ -219,12 +220,16 @@ function LeftoverOffer({ project, add }: { project: ProjectDetails; add: (text: 
   );
 }
 
-function Page({ project, saver, onSave, findEvidence, assist }: {
+/** Full screen for writing (M71): the page and its tools, with the notes one click away. */
+type WritingScreen = { on: boolean; enter: () => void; leave: () => void; notes: boolean; toggleNotes: () => void };
+
+function Page({ project, saver, onSave, findEvidence, assist, screen }: {
   project: ProjectDetails;
   saver: ManuscriptSaver;
   onSave: (project: ProjectDetails) => void;
   findEvidence: (claim: CitedSentence) => void;
   assist: Assist;
+  screen: WritingScreen;
 }) {
   const queryClient = useQueryClient();
   const state = useSyncExternalStore(saver.subscribe, saver.state);
@@ -397,6 +402,14 @@ function Page({ project, saver, onSave, findEvidence, assist }: {
         <button type="button" className="secondary-action" disabled={!assistState.selection} title="Select text first (⌘J)"
           onMouseDown={(event) => event.preventDefault()} onClick={() => assist.revise()}><Sparkles size={16} aria-hidden="true" />Revise with Claude</button>
         <button type="button" className="secondary-action" onClick={() => setHistoryOpen(true)}><History size={16} aria-hidden="true" />History</button>
+        {screen.on && (
+          <button type="button" className="secondary-action" aria-pressed={screen.notes} onClick={screen.toggleNotes}>
+            <NotebookPen size={16} aria-hidden="true" />Notes
+          </button>
+        )}
+        {screen.on
+          ? <button type="button" className="secondary-action" title="Esc" onClick={screen.leave}><Minimize2 size={16} aria-hidden="true" />Leave full screen</button>
+          : <button type="button" className="secondary-action" onClick={screen.enter}><Maximize2 size={16} aria-hidden="true" />Full screen</button>}
       </div>
       {state.status === "conflict" && (
         <div className="manuscript-alert" role="alert">
@@ -478,10 +491,17 @@ export default function ProjectWrite({ project, onSave }: { project: ProjectDeta
     return () => controller.abort();
   }, [project.id, saver, attempt]);
 
+  const fullscreen = useFullscreen("writingFullscreen");
+  // In full screen the notes start hidden, a click away; leaving full screen shows them again.
+  const [notes, setNotes] = useState(false);
+  const screen: WritingScreen = {
+    on: fullscreen.on, enter: () => { setNotes(false); fullscreen.enter(); }, leave: fullscreen.leave, notes, toggleNotes: () => setNotes(!notes),
+  };
+
   return (
-    <div className="project-write" data-panel={evidenceFor ? "evidence" : "notes"}>
+    <div className="project-write" data-panel={evidenceFor ? "evidence" : "notes"} data-notes={fullscreen.on && !notes ? "hidden" : "shown"}>
       <div className="project-editor">
-        {saver ? <Page project={project} saver={saver} onSave={onSave} findEvidence={setEvidenceFor} assist={assist} /> : error ? (
+        {saver ? <Page project={project} saver={saver} onSave={onSave} findEvidence={setEvidenceFor} assist={assist} screen={screen} /> : error ? (
           <p className="reading-error" role="alert">
             {error}{" "}<button type="button" className="text-action" onClick={() => setAttempt(attempt + 1)}>Retry</button>
           </p>
@@ -490,6 +510,12 @@ export default function ProjectWrite({ project, onSave }: { project: ProjectDeta
       {evidenceFor
         ? <StrongerEvidence key={evidenceFor.sentence} project={project} claim={evidenceFor} close={() => setEvidenceFor(null)} saved={() => flushManuscript(project.id)} />
         : <ProjectNotes project={project} assist={saver ? assist : undefined} />}
+      {/* Over a narrow page the notes cover the bar's Notes button, so they carry their own. */}
+      {fullscreen.on && notes && !evidenceFor && (
+        <button type="button" className="icon-action write-notes-hide" aria-label="Hide notes" title="Hide notes" onClick={() => setNotes(false)}>
+          <X size={16} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

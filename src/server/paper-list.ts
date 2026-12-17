@@ -47,9 +47,43 @@ function titlesAgree(left: string, right: string) {
   return small.size >= 2 && share(small, large) >= 0.85 && small.size / large.size >= 0.7
 }
 
-/** The record agrees with the reading: same title, year at most one off (online first, then print), same first author. */
+/**
+ * The cited title is the record's title, or its start: reference lists often give only the main title, without the
+ * subtitle PubMed keeps ("... and their remnants" for "... and their remnants: metabolic insights, ..."). A start is
+ * taken only with a first author to confirm it (M70).
+ */
+function sameOrStart(record: string, cited: string, author: boolean) {
+  const full = normalizeTitle(record)
+  const start = normalizeTitle(cited)
+  return !!start && (full === start || (author && full.startsWith(start + ' ')))
+}
+
+const journalWords = (journal: string) => normalizeTitle(journal).split(' ').filter((word) => word && !['the', 'of', 'and', 'in', 'for', 'on'].includes(word))
+
+/**
+ * The cited journal is the record's, written out or abbreviated: each cited word starts a word of the record's journal,
+ * in order ("N Engl J Med", "The New England journal of medicine"). Either side may be the abbreviation.
+ */
+export function journalsAgree(cited: string, journal: string) {
+  const inOrder = (short: string[], long: string[]) => {
+    let at = 0
+    return short.every((word) => {
+      while (at < long.length && !long[at].startsWith(word)) at += 1
+      return at++ < long.length
+    })
+  }
+  const [a, b] = [journalWords(cited), journalWords(journal)]
+  return a.length > 0 && b.length > 0 && (inOrder(a, b) || inOrder(b, a))
+}
+
+/**
+ * The record agrees with the reading: same title, year at most one off (online first, then print), same first author,
+ * and the same journal when both are known: a journal that reprints an abstract a year later is not the cited paper (M70).
+ */
 function agrees(record: ReferenceMetadata, read: CitationReading & { title: string }) {
-  if (!titlesAgree(record.title, read.title)) return false
+  if (!titlesAgree(record.title, read.title) && !sameOrStart(record.title, read.title, !!read.firstAuthor?.trim())) return false
+  const journals = [record.journal, record.journalAbbrev].filter((journal): journal is string => !!journal?.trim())
+  if (read.journal?.trim() && journals.length && !journals.some((journal) => journalsAgree(read.journal!, journal))) return false
   if (read.year && record.year && Math.abs(record.year - read.year) > 1) return false
   // Family names can be two letters ("Hu", "Li"), so names keep their short words.
   const names = (name: string) => new Set(normalizeTitle(name).split(' ').filter((word) => word.length > 1))
@@ -89,7 +123,9 @@ export async function matchEntry(entry: string, reading: CitationReading | null,
   if (byIdentifier) return byIdentifier
 
   const none: EntryMatch = { status: 'not_found', how: null, candidates: [], more: 0 }
-  const title = reading?.title?.trim()
+  // A trial name the citation adds in brackets, "(ALPHA)", is not in PubMed's title (M70). Brackets that belong to the
+  // title, "Lipoprotein(a)", have no space before them and stay.
+  const title = reading?.title?.replace(/\s+\((?=[^)\s]*[A-Z])[A-Za-z][A-Za-z0-9-]{1,19}\)/g, '').trim()
   // Claude's title must be words of the entry itself.
   if (!reading || !title || share(words(title), words(entry)) < 0.9) return none
   const read = { ...reading, title }

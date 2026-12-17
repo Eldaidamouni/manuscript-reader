@@ -327,3 +327,72 @@ test("the Write bar stays inside the page and shows Saved at the narrowest windo
     }
   });
 });
+
+test("the page fills the window, and full screen keeps the page and its tools with the notes one click away (M71)", async ({ page }) => {
+  await withReader(async (url) => {
+    const { write } = await setUp(page.request, url, "Full screen fixture");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(write);
+    const sheet = page.getByRole("region", { name: "Manuscript" });
+    await expect(sheet).toBeVisible();
+    // Even a short page reaches near the bottom of the window.
+    const bottom = async () => { const box = (await sheet.locator(".cm-editor").boundingBox())!; return box.y + box.height; };
+    expect(await bottom()).toBeGreaterThan(900 - 140);
+
+    const sidebar = page.getByRole("complementary", { name: "Reader" });
+    const tabs = page.getByRole("navigation", { name: "Project", exact: true });
+    const notes = page.locator(".project-note-tray");
+    await expect(sidebar).toBeVisible();
+    await expect(notes).toBeVisible();
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    await expect(sidebar).toBeHidden();
+    await expect(tabs).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Full screen fixture" })).toBeHidden();
+    await expect(notes).toBeHidden();
+    // The tools stay at hand.
+    const bar = page.locator(".manuscript-bar");
+    for (const name of ["Cite", "History", "Add from Word", "Notes", "Leave full screen"]) await expect(bar.getByRole("button", { name })).toBeVisible();
+    // The page keeps a reading width, centered, and fills the height.
+    const box = (await sheet.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(48 * 16 + 2);
+    expect(Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(20);
+    expect(await bottom()).toBeGreaterThan(900 - 80);
+    // Notes come and go beside the page.
+    await bar.getByRole("button", { name: "Notes" }).click();
+    await expect(notes).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-pressed", "true");
+    await bar.getByRole("button", { name: "Notes" }).click();
+    await expect(notes).toBeHidden();
+    // Typing still saves, and Esc leaves.
+    await sheet.locator(".cm-content").click();
+    await page.keyboard.type("Written in full screen.");
+    await expect(page.locator(".manuscript-status")).toHaveText("Saved");
+    await page.keyboard.press("Escape");
+    await expect(sidebar).toBeVisible();
+    await expect(tabs).toBeVisible();
+    await expect(notes).toBeVisible();
+    await expect(page.getByRole("button", { name: "Full screen", exact: true })).toBeVisible();
+  });
+});
+
+test("in a narrow window, full screen opens the notes over the page's right edge, in view (M71)", async ({ page }) => {
+  await withReader(async (url) => {
+    const { write } = await setUp(page.request, url, "Narrow full screen fixture");
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.goto(write);
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    const bar = page.locator(".manuscript-bar");
+    const notes = page.locator(".project-note-tray");
+    await expect(notes).toBeHidden();
+    await bar.getByRole("button", { name: "Notes" }).click();
+    await expect(notes).toBeVisible();
+    const tray = (await notes.boundingBox())!;
+    expect(tray.y).toBeLessThan(10);
+    expect(tray.x + tray.width).toBeLessThanOrEqual(761);
+    expect(tray.x).toBeGreaterThan(300);
+    // They cover the bar's Notes button, so they close with their own.
+    await page.getByRole("button", { name: "Hide notes" }).click();
+    await expect(notes).toBeHidden();
+    await expect(bar.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-pressed", "false");
+  });
+});

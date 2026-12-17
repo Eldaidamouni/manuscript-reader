@@ -9,7 +9,7 @@ const pasted = [
   "References",
   "1. Hu J, Chi J, Cai H, et al. Effect of orthostatic hypotension on long-term prognosis of elderly patients with stable coronary artery disease: a retrospective cohort study. Front Cardiovasc Med. 2024;11:1342379.",
   "2. Reader Fixture Group. Offline fixture record 02. Offline fixture journal. 2023.",
-  "3. Beta B. Beta fixture trial of blood pressure targets. Example Journal. 2022.",
+  "3. Beta B. Beta fixture trial of blood pressure targets. Offline Fixture Circulation. 2022.",
   "4. Nobody N. A paper no database has. Nowhere. 1999.",
   "5. Hu J. 2024. doi:10.3389/fcvm.2024.1342379",
 ].join("\n");

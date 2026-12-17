@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { AiPolicy } from '../shared/library'
@@ -6,7 +6,7 @@ import { convertWordToPdf, looksLikeLegacyWord, looksLikeWord, WordConversionErr
 import type { ReaderDatabase } from './database'
 import { normalizeDoi } from './identifiers'
 import { findDeletedFile, findPaper, findPaperByHash, findPaperBySource, restorePaper } from './library-store'
-import { extractPdf, looksLikePdf, pdfSha256, storePdf } from './pdf'
+import { extractPdf, lineNumbered, looksLikePdf, pdfSha256, storePdf } from './pdf'
 import { ReaderError } from './reader-error'
 import { findReferenceMatch, restoreDeletedReference } from './reference-store'
 import { pages, papers } from './schema'
@@ -134,4 +134,22 @@ export async function importPaperPdf(
     if (!paper) throw new Error('Imported paper was not saved.')
     return { paper, created: !attachment, fileAdded: true }
   }, { behavior: 'immediate' })
+}
+
+/**
+ * Label the line-numbered manuscripts imported before Reader recognised them (M69), from the stored text of their first
+ * three pages. Run when Reader starts; it only ever adds the label, so running it again changes nothing.
+ */
+export function labelLineNumberedManuscripts(db: ReaderDatabase) {
+  const candidates = db.select({ id: papers.id }).from(papers)
+    .where(and(eq(papers.acceptedManuscript, false), isNotNull(papers.fileSha256), isNull(papers.deletedAt))).all().map(({ id }) => id)
+  if (!candidates.length) return 0
+  const firstPages = new Map<string, string[]>()
+  for (const { paperId, text } of db.select({ paperId: pages.paperId, text: pages.text }).from(pages)
+    .where(and(inArray(pages.paperId, candidates), lte(pages.pageNumber, 3))).orderBy(asc(pages.paperId), asc(pages.pageNumber)).all()) {
+    firstPages.set(paperId, [...firstPages.get(paperId) ?? [], text])
+  }
+  const found = candidates.filter((id) => lineNumbered(firstPages.get(id) ?? []))
+  if (found.length) db.update(papers).set({ acceptedManuscript: true }).where(inArray(papers.id, found)).run()
+  return found.length
 }

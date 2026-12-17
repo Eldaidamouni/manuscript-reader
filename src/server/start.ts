@@ -11,6 +11,7 @@ import { stopAllAnswers } from './ai-jobs'
 import { settleAbandonedAnswers } from './ai-store'
 import { openDatabase, readerDataDirectory } from './database'
 import { lockLibrary } from './library-lock'
+import { labelLineNumberedManuscripts } from './pdf-library'
 import { createStorageService } from './storage-api'
 import { recheckSummaries } from './summary-api'
 
@@ -49,6 +50,8 @@ export async function startReader(options: ReaderOptions) {
   }
   settleAbandonedAnswers(database.db)
   recheckSummaries(database.db)
+  // Papers imported before Reader recognised line-numbered manuscripts (M69) get their label.
+  labelLineNumberedManuscripts(database.db)
   const storage = createStorageService(database.db.$client, database.dataDirectory)
   const app = createApp(database.db, database.dataDirectory, { storage })
 

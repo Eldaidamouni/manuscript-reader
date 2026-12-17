@@ -1372,3 +1372,57 @@ ul.project-issues {
   position: absolute;
   right: 0.25rem;
 }
+
+/* The page fills the window's height, however short the manuscript (M71). */
+.manuscript-field .cm-editor {
+  min-height: max(24rem, calc(100dvh - 20rem));
+}
+
+/* Writing in full screen (M71): the page and its bar, the notes a click away. */
+:root[data-writing-fullscreen] .app {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-writing-fullscreen] :is(.sidebar, .project-page > .page-heading, .project-tabs) {
+  display: none;
+}
+
+:root[data-writing-fullscreen] .manuscript-field .cm-editor {
+  min-height: max(24rem, calc(100dvh - 7.5rem));
+}
+
+.project-write[data-notes="hidden"][data-panel="notes"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.project-write[data-notes="hidden"][data-panel="notes"] > .project-note-tray {
+  display: none;
+}
+
+/* Too narrow for the notes beside the page: in full screen they open over its right edge, not below it (M71). */
+@media (max-width: 78rem) {
+  :root[data-writing-fullscreen] .project-write[data-panel="notes"][data-notes="shown"] > .project-note-tray {
+    position: fixed;
+    z-index: 10;
+    inset: 0 0 0 auto;
+    width: min(20rem, 88vw);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    background: var(--page);
+    box-shadow: -12px 0 32px rgb(15 23 42 / 12%);
+  }
+}
+
+.write-notes-hide {
+  display: none;
+}
+
+@media (max-width: 78rem) {
+  :root[data-writing-fullscreen] .write-notes-hide {
+    position: fixed;
+    z-index: 11;
+    top: 0.6rem;
+    right: 0.6rem;
+    display: inline-flex;
+  }
+}

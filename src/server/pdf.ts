@@ -127,6 +127,35 @@ function splitAuthors(author: string) {
 const manuscriptLines = [/\bHHS Public Access\b/i, /\bNIH Public Access\b/i, /\bEurope PMC Funders Group\b/i, /\bauthor manuscript\b/i, /\baccepted manuscript\b/i]
 export const acceptedManuscript = (firstPage: string) => manuscriptLines.some((line) => line.test(firstPage))
 
+/** The number a manuscript prints at the end or the start of a line: up to four digits, alone, not "1." of a list. */
+function printedLineNumber(line: string) {
+  const text = line.trim()
+  const found = /(?:^|\s)(\d{1,4})$/.exec(text) ?? /^(\d{1,4})(?=\s|$)/.exec(text)
+  return found ? Number(found[1]) : null
+}
+
+/**
+ * A submitted or accepted manuscript numbers its lines (M69): its first pages hold a long run of consecutive line
+ * numbers (1, 2, 3, ..., going on across pages). Other numbers in the text do not break the run, and a typeset page
+ * has no such run. Only the first three pages are read.
+ */
+export function lineNumbered(pageTexts: string[]) {
+  const lines = pageTexts.slice(0, 3).join('\n').split('\n').filter((line) => line.trim())
+  const longest = new Map<number, number>()
+  let best = 0
+  let numbered = 0
+  for (const line of lines) {
+    const number = printedLineNumber(line)
+    if (number === null) continue
+    numbered += 1
+    const run = (longest.get(number - 1) ?? 0) + 1
+    if (run > (longest.get(number) ?? 0)) longest.set(number, run)
+    best = Math.max(best, run)
+  }
+  // Every line of a manuscript has its number; a numbered list of affiliations leaves its wrapped lines without one.
+  return best >= 15 && numbered >= 0.8 * lines.length
+}
+
 export async function extractPdf(bytes: Buffer, filename: string) {
   const { getDocument, VerbosityLevel } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const loading = getDocument({
@@ -175,7 +204,7 @@ export async function extractPdf(bytes: Buffer, filename: string) {
       title,
       authors,
       doi: findDoi(extractedPages),
-      acceptedManuscript: acceptedManuscript(firstPage),
+      acceptedManuscript: acceptedManuscript(firstPage) || lineNumbered(extractedPages.map(({ text }) => text)),
       year: publicationYear ? Number(publicationYear) : null,
       hasTextLayer: characterCount >= 200,
       pageCount: document.numPages,

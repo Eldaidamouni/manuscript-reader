@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-/** Reading with nothing but the page. It also works where the browser refuses real full screen. */
-export function useFullscreen() {
+/**
+ * Nothing but the page, for reading or (M71) writing. It also works where the browser refuses real full screen.
+ * `flag` names the page's data attribute that the screen's styles read.
+ */
+export function useFullscreen(flag: "readingFullscreen" | "writingFullscreen" = "readingFullscreen") {
   const [on, setOn] = useState(false);
   const enter = useCallback(() => {
     setOn(true);
@@ -14,21 +17,21 @@ export function useFullscreen() {
 
   useEffect(() => {
     if (!on) return;
-    document.documentElement.dataset.readingFullscreen = "true";
+    document.documentElement.dataset[flag] = "true";
     const changed = () => { if (!document.fullscreenElement) setOn(false); };
     const pressed = (event: KeyboardEvent) => {
       // Escape closes an open menu or dialog first.
-      if (event.key === "Escape" && !document.querySelector(".selection-menu, dialog[open], .marker-tool details[open]")) leave();
+      if (event.key === "Escape" && !document.querySelector(".selection-menu, dialog[open], .marker-tool details[open], .cm-tooltip, .citation-popover")) leave();
     };
     document.addEventListener("fullscreenchange", changed);
     window.addEventListener("keydown", pressed, true);
     return () => {
-      delete document.documentElement.dataset.readingFullscreen;
+      delete document.documentElement.dataset[flag];
       document.removeEventListener("fullscreenchange", changed);
       window.removeEventListener("keydown", pressed, true);
     };
-  }, [on, leave]);
-  // Leaving the paper also leaves full screen.
+  }, [on, leave, flag]);
+  // Leaving the paper, or the Write tab, also leaves full screen.
   useEffect(() => leave, [leave]);
   return { on, enter, leave };
 }

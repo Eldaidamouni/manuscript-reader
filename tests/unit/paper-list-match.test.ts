@@ -78,6 +78,63 @@ describe("finding the exact paper for each entry (M68)", () => {
     expect(await matchEntry(entry, read, lookups(many).found)).toMatchObject({ status: "several", more: 3, candidates: many.slice(0, 5) });
   });
 
+  it("takes a citation that gives only the main title, when PubMed's title starts with it and the author and year agree (M70)", async () => {
+    const full = record({ title: "Blood pressure targets and their effects: physiological insights, role in heart disease, and emerging treatment strategies", authors: ["Henry N Zed"], year: 2021, pmid: "1" });
+    const read = reading({ title: "Blood pressure targets and their effects", firstAuthor: "Zed", year: 2021 });
+    const entry = "Zed HN, et al. Blood pressure targets and their effects. Eur Heart J. 2021.";
+    expect(await matchEntry(entry, read, lookups([full]).found)).toMatchObject({ status: "title", candidates: [full] });
+    // Not when the shortened title is someone else's paper, or the author is not given to confirm it.
+    expect(await matchEntry(entry, read, lookups([{ ...full, authors: ["Ann Yi"] }]).found)).toMatchObject({ status: "not_found" });
+    expect(await matchEntry(entry, { ...read, firstAuthor: null }, lookups([full]).found)).toMatchObject({ status: "not_found" });
+    // A title that only shares its first words is not the start of it.
+    const other = { ...full, title: "Blood pressure targets and their effectsome in mice" };
+    expect(await matchEntry(entry, read, lookups([other]).found)).toMatchObject({ status: "not_found" });
+  });
+
+  it("takes a one-word title when it is the whole title, by its author and year (M70)", async () => {
+    const whole = record({ title: "Hypertension.", authors: ["Peter Lee"], year: 2019, pmid: "2" });
+    const review = record({ title: "Hypertension: a review of mechanisms", authors: ["Ann Zed"], year: 2019, pmid: "3" });
+    const read = reading({ title: "Hypertension", firstAuthor: "Lee", year: 2019 });
+    expect(await matchEntry("Lee P, et al. Hypertension. Nat Rev Dis Primers. 2019.", read, lookups([review, whole]).found)).toMatchObject({ status: "title", candidates: [whole] });
+  });
+
+  it("sets aside a trial name the citation adds in brackets, for the search and the comparison (M70)", async () => {
+    const trial = record({ title: "Antiinflammatory Therapy with Exampleumab for Heart Disease.", authors: ["Paul M Yi"], year: 2017, pmid: "4" });
+    const read = reading({ title: "Antiinflammatory therapy with exampleumab for heart disease (ALPHA)", firstAuthor: "Yi", year: 2017 });
+    const { found, asked } = lookups([trial]);
+    expect(await matchEntry("Yi PM, et al. Antiinflammatory therapy with exampleumab for heart disease (ALPHA). N Engl J Med. 2017.", read, found))
+      .toMatchObject({ status: "title", candidates: [trial] });
+    expect(asked).toContain("title Antiinflammatory therapy with exampleumab for heart disease");
+    // Brackets that belong to the title stay.
+    const lpa = record({ title: "Lipoprotein(a) in atherosclerotic cardiovascular disease", authors: ["Florian Kronenberg"], year: 2022, pmid: "5" });
+    const lpaRead = reading({ title: "Lipoprotein(a) in atherosclerotic cardiovascular disease", firstAuthor: "Kronenberg", year: 2022 });
+    const lpaLookups = lookups([lpa]);
+    expect(await matchEntry("Kronenberg F. Lipoprotein(a) in atherosclerotic cardiovascular disease. Eur Heart J. 2022.", lpaRead, lpaLookups.found)).toMatchObject({ status: "title" });
+    expect(lpaLookups.asked).toContain("title Lipoprotein(a) in atherosclerotic cardiovascular disease");
+  });
+
+  it("refuses a paper from another journal: a reprint of the same abstract a year later is not the cited paper (M70)", async () => {
+    const title = "Examplestatin to prevent vascular events in men and women with elevated blood pressure";
+    const nejm = record({ title: `${title}.`, authors: ["Paul M Yi"], journal: "The New England journal of medicine", year: 2008, pmid: "18000001" });
+    const reprint = record({ title: "Examplestatin to Prevent Vascular Events in Men and Women with Elevated Blood Pressure", authors: ["P.M. Yi"], journal: "Journal of Vascular Surgery", year: 2009, doi: "10.5555/jvs.2008.1" });
+    const read = reading({ title, firstAuthor: "Yi", year: 2008, journal: "N Engl J Med" });
+    const entry = `Yi PM, et al. ${title} (BETA). N Engl J Med. 2008.`;
+    expect(await matchEntry(entry, read, lookups([], [reprint]).found)).toMatchObject({ status: "not_found" });
+    expect(await matchEntry(entry, read, lookups([nejm], [reprint]).found)).toMatchObject({ status: "title", candidates: [nejm] });
+  });
+
+  it("knows a journal by its abbreviation (M70)", async () => {
+    const { journalsAgree } = await import("../../src/server/paper-list");
+    for (const [cited, full] of [["N Engl J Med", "The New England journal of medicine"], ["Eur Heart J", "European heart journal"], ["Lancet", "The Lancet"],
+      ["JAMA Cardiol", "JAMA cardiology"], ["Nat Rev Dis Primers", "Nature reviews. Disease primers"], ["Circulation", "Circulation"],
+      ["J Clin Lipidol", "Journal of clinical lipidology"], ["Endotext", "Endotext"], ["Front Cardiovasc Med", "Frontiers in Cardiovascular Medicine"]]) {
+      expect(journalsAgree(cited, full), `${cited} / ${full}`).toBe(true);
+    }
+    expect(journalsAgree("N Engl J Med", "Journal of Vascular Surgery")).toBe(false);
+    expect(journalsAgree("Circulation", "Circulation Research")).toBe(true);
+    expect(journalsAgree("Eur Heart J", "European journal of heart failure")).toBe(false);
+  });
+
   it("asks the owner to choose when two papers fit, and tries Crossref when PubMed has none", async () => {
     const entry = "Zed A. A randomized trial of a new drug for hypertension in older adults. 2020.";
     const read = reading({ title: "A randomized trial of a new drug for hypertension in older adults", firstAuthor: "Zed", year: 2020 });
