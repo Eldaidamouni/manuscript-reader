@@ -32,7 +32,7 @@ async function setUp(request: APIRequestContext, url: string) {
   const opened = manuscriptSchema.parse(await (await request.get(api + "/manuscript")).json());
   const markdown = [
     "## Introduction", "", `Background comes first [@${key}]. ${risk} Both agree [@${key}].`, "",
-    "## Methods", "", `We used the 2021 CKD-EPI equation [@${methodsKey}].`, "",
+    "## Methods", "", `We used the 2021 PCE-HF equation [@${methodsKey}].`, "",
     "## Results", "", "The HR was 1.40.", "",
     "## Discussion", "", `${cohort} [@${key}]. ${women}`, "",
   ].join("\n");
@@ -83,7 +83,7 @@ test("checks are underlined in the page, the list jumps to each, and an underlin
     await expect(editor).toHaveAttribute("contenteditable", "true");
 
     // Each sentence with a warning is underlined once, a citation number inside it included.
-    await expect.poll(() => underlined(page, "check")).toEqual([risk, `We used the 2021 CKD-EPI equation?.`, `${cohort}1.`, women]);
+    await expect.poll(() => underlined(page, "check")).toEqual([risk, `We used the 2021 PCE-HF equation?.`, `${cohort}1.`, women]);
     // A sentence about the study, in a section about other papers, is tinted.
     await expect.poll(() => underlined(page, "study")).toEqual([`${cohort}1.`]);
     await expect(editor.locator(".cm-own-study").first()).toHaveAttribute("title", "About your study");
@@ -111,11 +111,11 @@ test("checks are underlined in the page, the list jumps to each, and an underlin
     await page.keyboard.press("Enter");
     await page.keyboard.type("A new opening");
     await expect(page.getByRole("status").filter({ hasText: /^Saving…$/u })).toBeVisible();
-    await expect.poll(() => underlined(page, "check")).toEqual([risk, `We used the 2021 CKD-EPI equation?.`, `${cohort}1.`, women]);
+    await expect.poll(() => underlined(page, "check")).toEqual([risk, `We used the 2021 PCE-HF equation?.`, `${cohort}1.`, women]);
     release();
     await expect(savedOf(page)).toBeVisible();
     // Once saved, the new sentence has its own warning and underline.
-    await expect.poll(() => underlined(page, "check")).toEqual(["A new opening", risk, `We used the 2021 CKD-EPI equation?.`, `${cohort}1.`, women]);
+    await expect.poll(() => underlined(page, "check")).toEqual(["A new opening", risk, `We used the 2021 PCE-HF equation?.`, `${cohort}1.`, women]);
 
     for (const width of [760]) {
       await page.setViewportSize({ width, height: 900 });
@@ -183,8 +183,8 @@ test("a sentence can be marked as about the study or about other papers, and the
     await expect(editor).toHaveAttribute("contenteditable", "true");
 
     // The Methods are the study's own: no choice is offered there.
-    const methods = checkFor(page, "CKD-EPI");
-    await expect(methods.getByRole("button")).toHaveText([`“We used the 2021 CKD-EPI equation [@${methodsKey}].”`, "I checked this"]);
+    const methods = checkFor(page, "PCE-HF");
+    await expect(methods.getByRole("button")).toHaveText([`“We used the 2021 PCE-HF equation [@${methodsKey}].”`, "I checked this"]);
 
     // A sentence in the Discussion read as about other papers needs a citation; about the study, it needs none.
     await checkFor(page, women).getByRole("button", { name: "About my study" }).click();
@@ -270,6 +270,6 @@ test("after Changed elsewhere, Reload shows the other text with its underlines",
     await conflict.getByRole("button", { name: "Reload" }).click();
     await expect(conflict).toHaveCount(0);
     await expect(editor).toContainText(elsewhere);
-    await expect.poll(() => underlined(page, "check")).toEqual([risk, elsewhere, `We used the 2021 CKD-EPI equation?.`, `${cohort}1.`, women]);
+    await expect.poll(() => underlined(page, "check")).toEqual([risk, elsewhere, `We used the 2021 PCE-HF equation?.`, `${cohort}1.`, women]);
   });
 });

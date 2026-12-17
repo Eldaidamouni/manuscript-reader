@@ -307,7 +307,7 @@ describe("Migration 0019", () => {
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
       for (let index = 0; index < 33; index += 1) {
         insert.run(ulid(), `Paper ${index}`, JSON.stringify([`Author ${index}`]), "Circulation", 2020, null, index < 31 ? String(1000 + index) : null,
-          index === 0 ? "estrella2021estimated" : null, "queued", "local_only", 1, 3, 1_700_000_000_000 + index, 1_700_000_100_000 + index);
+          index === 0 ? "garcia2021estimated" : null, "queued", "local_only", 1, 3, 1_700_000_000_000 + index, 1_700_000_100_000 + index);
       }
       const snapshot = () => old.prepare("SELECT * FROM papers ORDER BY id").all();
       const oldRows = snapshot();

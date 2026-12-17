@@ -253,7 +253,7 @@ describe("marking unlinked references in a paragraph", () => {
   });
 
   it("leaves a number that opens a paragraph or a list item alone, and a list item that starts with a number", () => {
-    for (const text of ["(1) Adults aged 18 or older were eligible.", "(2) Those on dialysis were left out.", " (3) Visits were yearly."]) {
+    for (const text of ["(1) Adults aged 18 or older were eligible.", "(2) Those on ECMO were left out.", " (3) Visits were yearly."]) {
       const inlines = str(text.trim());
       expect(markUnlinkedReferences(inlines)).toEqual({ inlines, markers: [] });
     }

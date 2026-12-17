@@ -225,11 +225,11 @@ describe("GET /api/projects/:id/references", () => {
 
   it("shows the owner's paragraph as one reference and changes nothing it reads", async () => {
     await withReader(async (db, directory) => {
-      const paperId = addPaper(db, "estrella2023serum", "Serum marker and outcomes");
+      const paperId = addPaper(db, "garcia2023serum", "Serum marker and outcomes");
       const app = createApp(db, directory);
       const { route, point, write, references } = await setup(app, [paperId]);
-      for (let version = 1; version <= 8; version += 1) await write(`Earlier wording ${version} [@estrella2023serum].`);
-      const paragraph = [1, 2, 3, 4].map((n) => `Finding ${n} was reported [@estrella2023serum].`).join(" ");
+      for (let version = 1; version <= 8; version += 1) await write(`Earlier wording ${version} [@garcia2023serum].`);
+      const paragraph = [1, 2, 3, 4].map((n) => `Finding ${n} was reported [@garcia2023serum].`).join(" ");
       await write(paragraph);
       const versions = draftVersionSchema.array().parse(await (await request(app, "GET", `${route}/outline/${point.id}/versions`)).json());
       expect(versions.length).toBeGreaterThanOrEqual(8);
@@ -238,7 +238,7 @@ describe("GET /api/projects/:id/references", () => {
       const keysBefore = db.select({ id: papers.id, citekey: papers.citekey, updatedAt: papers.updatedAt }).from(papers).all();
       const listed = await references();
       expect(listed.entries).toHaveLength(1);
-      expect(listed.entries[0]).toMatchObject({ number: 1, citekey: "estrella2023serum", citedCount: 4 });
+      expect(listed.entries[0]).toMatchObject({ number: 1, citekey: "garcia2023serum", citedCount: 4 });
       expect(db.select().from(outlineNodes).where(eq(outlineNodes.id, point.id)).get()).toEqual(rowBefore);
       expect(rowBefore?.draftMd).toBe(paragraph);
       expect(db.select({ id: papers.id, citekey: papers.citekey, updatedAt: papers.updatedAt }).from(papers).all()).toEqual(keysBefore);

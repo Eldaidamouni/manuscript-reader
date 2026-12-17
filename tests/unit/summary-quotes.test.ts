@@ -194,3 +194,15 @@ it("never sends a reference list for missing quotes, and prefers a page the valu
   // Without page 3, the value's own page 2 is chosen for 63 before page 4, and page 1 for 2015.
   expect([...quotesToFind({ missingData: field }, paperNumbers(pages.filter(({ pageNumber }) => pageNumber !== 3))).pageNumbers].toSorted()).toEqual([1, 2]);
 });
+
+it("keeps no follow-up quote that is only a number (M77)", () =>
+  withApp((prompt) => prompt.startsWith("TASK: PAPER_QUOTES") ? quotes([
+    { key: "missingData", number: "63", quote: "63%", pageNumber: 2 },
+  ]) : read, async ({ db, stream, call }) => {
+    const id = seed(db);
+    expect((await call("POST", `/api/papers/${id}/summary/suggest`)).status).toBe(200);
+    expect(stream.mock.calls[1][0].system).toMatch(/never a number alone/);
+    expect(readPaperSummary(db, id).fields.missingData).toMatchObject({
+      evidence: [{ quote: first, pageNumber: 1 }], warning: "63 is on p.2, not in these quotes. Check before confirming.",
+    });
+  }));
