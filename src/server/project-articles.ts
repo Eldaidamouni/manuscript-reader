@@ -21,7 +21,7 @@ import type { ReaderDatabase } from './database'
 import { attachOpenPdf, queryPubMed } from './literature-api'
 import { findSearch, projectSearch, queueSearchResult, saveSearch } from './literature-store'
 import { findPaper } from './library-store'
-import { matchEntry, readCitationsPrompt, readCitationsReply, readCitationsSchema, readCitationsSystem, type CitationReading, type ListLookups } from './paper-list'
+import { matchEntry, readCitationsPrompt, readCitationsReply, readCitationsSchema, readCitationsSystem, type CitationReading, type EntryMatch, type ListLookups } from './paper-list'
 import { findReferenceMatch, upsertReference } from './reference-store'
 import { parseModelJson } from './model-text'
 import { findProject, readProjectPapers, setProjectPapers } from './project-store'
@@ -78,6 +78,10 @@ type Options = {
   getUnpaywall?: () => UnpaywallProvider | null
   getCrossref?: () => CrossrefProvider | null
 }
+
+/** The pause before a failed lookup is tried again. */
+const retryAfter = 1000
+const wait = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds))
 
 /** Only a reference's own fields, from a PubMed record or a list candidate. */
 const asReference = (record: ReferenceMetadata): ReferenceMetadata =>
@@ -270,8 +274,12 @@ export function registerProjectArticleRoutes(
         signal.throwIfAborted()
         step(`Looking up ${index + 1} of ${entries.length}`)
         const n = index + 1
-        const { status, how, candidates, more } = await matchEntry(entry, readings.get(n) ?? null, lookups)
-        rows.push({ n, entry, status, how, more, candidates: candidates.map((candidate) => ({
+        const read = readings.get(n) ?? null
+        // A lookup that fails is tried once more; if it fails again only its row says so, and the list goes on (M72).
+        const { status, how, candidates, more } = await matchEntry(entry, read, lookups)
+          .catch(async () => { await wait(retryAfter); return matchEntry(entry, read, lookups) })
+          .catch((): EntryMatch => ({ status: 'failed', how: null, candidates: [], more: 0 }))
+        rows.push({ n, entry, status, how, more, read, candidates: candidates.map((candidate) => ({
           ...candidate, key: candidate.pmid ? `pmid:${candidate.pmid}` : `doi:${candidate.doi?.toLowerCase()}`, paperId: null, inProject: false,
         })) })
       }

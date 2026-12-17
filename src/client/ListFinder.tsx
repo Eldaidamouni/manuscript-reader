@@ -40,7 +40,7 @@ function ListReview({ project, rows, onSave, close, again }: {
   const picks = rows.flatMap((row) => chosen[row.n] ? [{ n: row.n, key: chosen[row.n]! }] : []);
   // An entry listed twice is one paper.
   const papers = new Set(picks.map(({ key }) => key)).size;
-  const found = rows.filter(({ status }) => status !== "not_found").length;
+  const found = rows.filter(({ status }) => status !== "not_found" && status !== "failed").length;
   const add = useMutation({
     mutationFn: () => libraryRequest(`/api/projects/${project.id}/paper-list/add`, projectDetailsSchema, libraryJson("POST", { picks, cloud })),
     onSuccess: (updated) => {
@@ -74,7 +74,13 @@ function ListReview({ project, rows, onSave, close, again }: {
               <div>
                 <p className="list-entry"><span>{row.n}.</span> {row.entry}</p>
                 {row.status === "not_found" && (
-                  <p className="list-status">Not found. <a href={pubMedSearch(row.entry)} target="_blank" rel="noreferrer">Search PubMed</a></p>
+                  <p className="list-status">Not found{row.read?.title
+                    ? <>: looked for “{row.read.title}”{[row.read.firstAuthor, row.read.year].filter(Boolean).length ? ` (${[row.read.firstAuthor, row.read.year].filter(Boolean).join(", ")})` : ""}.</>
+                    : "."}{" "}
+                    <a href={pubMedSearch(row.read?.title ?? row.entry)} target="_blank" rel="noreferrer">Search PubMed</a></p>
+                )}
+                {row.status === "failed" && (
+                  <p className="list-status list-failed">PubMed or Crossref did not answer for this one. Look up the list again, or <a href={pubMedSearch(row.entry)} target="_blank" rel="noreferrer">search PubMed</a>.</p>
                 )}
                 {only && (
                   <>

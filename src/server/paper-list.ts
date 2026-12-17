@@ -27,7 +27,7 @@ export type ListLookups = {
 }
 
 export type EntryMatch = {
-  status: 'found' | 'title' | 'several' | 'not_found'
+  status: 'found' | 'title' | 'several' | 'not_found' | 'failed'
   how: 'pmid' | 'doi' | 'pmcid' | 'title' | null
   candidates: ReferenceMetadata[]
   /** Papers that also fit beyond the ones offered. */
@@ -100,6 +100,12 @@ function citedYear(records: ReferenceMetadata[], year: number | null) {
   return exact.length ? exact : records
 }
 
+/**
+ * Words a PDF broke when the text was copied: at a line end ("syn- drome", "indi- vidual") or around a ligature
+ * ("Dapa- gli fl ozin"). Only used as a second try, since a real compound can also break at its hyphen.
+ */
+export const joinBreaks = (text: string) => text.replace(/(\p{L})- (\p{Ll})/gu, '$1$2').replace(/(\p{Ll}) (ffi|ffl|ff|fi|fl) (\p{Ll})/gu, '$1$2$3')
+
 const key = (record: ReferenceMetadata) => record.pmid ? `pmid:${record.pmid}` : record.doi ? `doi:${record.doi.toLowerCase()}` : `title:${normalizeTitle(record.title)}`
 
 function unique(records: ReferenceMetadata[]) {
@@ -123,15 +129,26 @@ export async function matchEntry(entry: string, reading: CitationReading | null,
   if (byIdentifier) return byIdentifier
 
   const none: EntryMatch = { status: 'not_found', how: null, candidates: [], more: 0 }
+  const entryWords = [words(entry), words(joinBreaks(entry))]
   // A trial name the citation adds in brackets, "(ALPHA)", is not in PubMed's title (M70). Brackets that belong to the
   // title, "Lipoprotein(a)", have no space before them and stay.
   const title = reading?.title?.replace(/\s+\((?=[^)\s]*[A-Z])[A-Za-z][A-Za-z0-9-]{1,19}\)/g, '').trim()
   // Claude's title must be words of the entry itself.
-  if (!reading || !title || share(words(title), words(entry)) < 0.9) return none
-  const read = { ...reading, title }
-  const fitting = (records: ReferenceMetadata[]) => citedYear(unique(records.filter((record) => agrees(record, read))), read.year)
-  let candidates = fitting(await lookups.searchTitle(title))
-  if (!candidates.length) candidates = fitting(await lookups.searchCitation(entry))
+  if (!reading || !title || !entryWords.some((said) => share(words(title), said) >= 0.9)) return none
+  // A fragment of a citation ("cardiac surgery. Int J Mol Sci 18:1662.") has a short title and no author to confirm it (M72).
+  if (!reading.firstAuthor?.trim() && words(title).size < 6) return none
+  // The title as written, then with the words a PDF broke at a line end or a ligature rejoined (M72).
+  const titles = [...new Set([title, joinBreaks(title)])]
+  let candidates: ReferenceMetadata[] = []
+  for (const each of titles) {
+    const read = { ...reading, title: each }
+    candidates = citedYear(unique((await lookups.searchTitle(each)).filter((record) => agrees(record, read))), read.year)
+    if (candidates.length) break
+  }
+  if (!candidates.length) {
+    const fits = (record: ReferenceMetadata) => titles.some((each) => agrees(record, { ...reading, title: each }))
+    candidates = citedYear(unique((await lookups.searchCitation(joinBreaks(entry))).filter(fits)), reading.year)
+  }
   if (!candidates.length) return none
   return {
     status: candidates.length === 1 ? 'title' : 'several', how: 'title',

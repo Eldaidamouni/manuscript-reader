@@ -548,3 +548,8 @@
   align-items: flex-start;
   gap: 0.5rem;
 }
+
+.list-review .list-failed {
+  color: var(--amber-ink, #8a5a00);
+  font-weight: 400;
+}

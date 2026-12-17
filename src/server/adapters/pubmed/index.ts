@@ -83,7 +83,9 @@ export function createPubMedProvider(
       }), signal);
       let response = await send();
       // PubMed counts its second differently from the limiter, so steps in quick succession can still be refused.
-      for (let retry = 1; response.status === 429 && retry <= busyRetries; retry += 1) {
+      // A passing server error (502, 503, 504) is tried again the same way (M72).
+      const again = (status: number) => status === 429 || status === 502 || status === 503 || status === 504
+      for (let retry = 1; again(response.status) && retry <= busyRetries; retry += 1) {
         await response.body?.cancel().catch(() => undefined);
         const asked = Number(response.headers.get("retry-after")) * 1000;
         await pause(Math.min(5000, asked > 0 ? asked : retry * 1000), signal);

@@ -37,7 +37,7 @@ test("find the exact papers of a pasted list, review each entry, and add the cho
     await expect(row(1)).toContainText("Effect of orthostatic hypotension on long-term prognosis");
     await expect(row(2)).toContainText("Offline fixture record 02");
     await expect(row(3)).toContainText("Beta fixture trial of blood pressure targets");
-    await expect(row(4)).toContainText("Not found");
+    await expect(row(4)).toContainText("Not found: looked for “A paper no database has” (Nobody, 1999).");
     await expect(row(4).getByRole("link", { name: "Search PubMed" })).toHaveAttribute("href", /pubmed\.ncbi\.nlm\.nih\.gov\/\?term=/);
     await expect(row(5)).toContainText("Matched by DOI");
     // Entry 5 is the same paper as entry 1, so it is counted once.

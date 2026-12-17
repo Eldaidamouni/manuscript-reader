@@ -78,6 +78,9 @@ it('finds the pasted papers, shows each row for review, and adds the chosen ones
       { n: 4, status: 'not_found', how: null },
     ])
     expect(state.rows?.[1].candidates[0]).toMatchObject({ paperId: known.id, inProject: true })
+    // What Claude read is kept on the row, so a not-found row can say what was looked for (M72).
+    expect(state.rows?.[3].read).toMatchObject({ title: 'A paper no database has', firstAuthor: 'Nobody', year: 1999 })
+    expect(state.rows?.[1].read).toBeNull()
     expect(state.rows?.[0].candidates[0]).toMatchObject({ paperId: null, inProject: false, title: trial.title, key: 'pmid:11111111' })
     // Only the entries without an identifier went to Claude, once, as one request, metered.
     expect(prompts).toHaveLength(1)
@@ -121,3 +124,39 @@ it('says what is missing before looking: a list, a PubMed email, or a Claude key
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it('a lookup that fails marks its own row and the rest of the list goes on (M72)', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'reader-m72-'))
+  const { db, close } = openDatabase(directory)
+  try {
+    const provider: LlmProvider = {
+      name: 'anthropic', model: 'claude-opus-5-5', baseUrl: new URL('https://api.anthropic.com'),
+      stream: vi.fn(async function* (request) { yield { type: 'text' as const, text: readingReply(request.prompt) } }),
+    }
+    let calls = 0
+    const pubMed: PubMedProvider = {
+      search: async () => { calls += 1; throw new Error('PubMed returned HTTP 502.') }, count: async () => 0,
+      page: async () => ({ total: 0, next: 0, records: [] }), similar: async () => [],
+      byPmid: async (pmid) => [trial, cohort].find((item) => item.pmid === pmid) ?? null,
+    }
+    const app = createApp(db, directory, { getProvider: () => provider, getPubMed: () => pubMed, getCrossref: () => ({ byDoi: async () => null }), getUnpaywall: () => null, getPmc: () => null })
+    const origin = 'http://127.0.0.1'
+    const call = async (method: string, path: string, body?: unknown) => app.request(origin + path, {
+      method, headers: { 'Content-Type': 'application/json', Origin: origin }, body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const project = projectSchema.parse(await (await call('POST', '/api/projects', { name: 'Review', targetJournal: null, cslStyle: 'ama' })).json())
+    const base = `/api/projects/${project.id}/paper-list`
+    expect((await call('POST', base, { text: pasted })).status).toBe(202)
+    await expect.poll(async () => paperListStateSchema.parse(await (await call('GET', base)).json()).running, { timeout: 10_000 }).toBe(false)
+    const state = paperListStateSchema.parse(await (await call('GET', base)).json())
+    expect(state.error).toBeNull()
+    expect(state.rows?.map(({ n, status }) => ({ n, status }))).toEqual([
+      { n: 1, status: 'failed' }, { n: 2, status: 'found' }, { n: 3, status: 'failed' }, { n: 4, status: 'failed' },
+    ])
+    // Each failed lookup was tried twice.
+    expect(calls).toBe(6)
+  } finally {
+    close()
+    await rm(directory, { recursive: true, force: true })
+  }
+}, 20_000)

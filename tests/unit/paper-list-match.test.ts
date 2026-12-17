@@ -135,6 +135,38 @@ describe("finding the exact paper for each entry (M68)", () => {
     expect(journalsAgree("Eur Heart J", "European journal of heart failure")).toBe(false);
   });
 
+  it("rejoins words a PDF broke at a line end or a ligature, when the title as written finds nothing (M72)", async () => {
+    const pore = record({ title: "Narrow valve syndrome and mortality: a cohort study of patients with measured blood pressure and known comorbidities", authors: ["Anna Lee"], year: 2020, pmid: "6" });
+    const drug = record({ title: "Exampleflozin in Patients with Chronic Heart Disease.", authors: ["Hiddo Yi"], year: 2020, pmid: "7" });
+    // PubMed finds nothing for "syn" and "drome"; the search with the words rejoined finds the paper.
+    const titles = (wanted: ReferenceMetadata) => {
+      const asked: string[] = [];
+      const found: ListLookups = { ...lookups([]).found, async searchTitle(title) { asked.push(title); return /- | fl /.test(title) ? [] : [wanted]; } };
+      return { found, asked };
+    };
+    const one = titles(pore);
+    expect(await matchEntry("Lee A, et al. Narrow valve syn- drome and mortality: a cohort study of patients with mea- sured blood pressure and known comorbidities. Scand J Clin Lab Invest 2020; 80:412-22.",
+      reading({ title: "Narrow valve syn- drome and mortality: a cohort study of patients with mea- sured blood pressure and known comorbidities", firstAuthor: "Lee", year: 2020 }), one.found)).toMatchObject({ status: "title", candidates: [pore] });
+    expect(one.asked.at(-1)).toBe("Narrow valve syndrome and mortality: a cohort study of patients with measured blood pressure and known comorbidities");
+    const two = titles(drug);
+    expect(await matchEntry("Yi HJL, et al. Example gli fl ozin in patients with chronic heart disease. N Engl J Med. 2020;383:1436-1446.",
+      reading({ title: "Example gli fl ozin in patients with chronic heart disease", firstAuthor: "Yi", year: 2020, journal: "N Engl J Med" }), two.found)).toMatchObject({ status: "not_found" });
+    expect(await matchEntry("Yi HJL, et al. Exam- ple fl ozin in patients with chronic heart disease. N Engl J Med. 2020;383:1436-1446.",
+      reading({ title: "Exam- ple fl ozin in patients with chronic heart disease", firstAuthor: "Yi", year: 2020 }), titles(drug).found)).toMatchObject({ status: "title", candidates: [drug] });
+  });
+
+  it("takes a short title only with a first author to confirm it: a fragment of a citation is not a paper (M72)", async () => {
+    const chapter = record({ title: "Cardiac Surgery", authors: ["Ann Zed"], journal: "StatPearls", year: 2024, pmid: "8" });
+    const fragment = "cardiac surgery. Int. J. Mol. Sci 18:1662.";
+    expect(await matchEntry(fragment, reading({ title: "cardiac surgery" }), lookups([chapter]).found)).toMatchObject({ status: "not_found" });
+    expect(await matchEntry("Zed A. Cardiac surgery. StatPearls. 2024.", reading({ title: "Cardiac surgery", firstAuthor: "Zed", year: 2024 }), lookups([chapter]).found))
+      .toMatchObject({ status: "title", candidates: [chapter] });
+    // A long title without an author can still be found.
+    const long = record({ title: "Global, regional, and national burden of heart disease, 1990-2017: a systematic analysis", authors: ["Heart Collaboration"], year: 2020, pmid: "9" });
+    expect(await matchEntry("Global, regional, and national burden of heart disease, 1990-2017: a systematic analysis. Lancet. 2020.",
+      reading({ title: "Global, regional, and national burden of heart disease, 1990-2017: a systematic analysis", year: 2020 }), lookups([long]).found)).toMatchObject({ status: "title" });
+  });
+
   it("asks the owner to choose when two papers fit, and tries Crossref when PubMed has none", async () => {
     const entry = "Zed A. A randomized trial of a new drug for hypertension in older adults. 2020.";
     const read = reading({ title: "A randomized trial of a new drug for hypertension in older adults", firstAuthor: "Zed", year: 2020 });

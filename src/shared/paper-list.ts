@@ -82,11 +82,13 @@ export const listCandidateSchema = referenceMetadataSchema.extend({
 export const listRowSchema = z.object({
   n: z.number().int().positive(),
   entry: z.string(),
-  status: z.enum(["found", "title", "several", "not_found"]),
+  status: z.enum(["found", "title", "several", "not_found", "failed"]),
   how: z.enum(["pmid", "doi", "pmcid", "title"]).nullable(),
   candidates: z.array(listCandidateSchema),
   /** Papers that also fit beyond the ones offered. */
   more: z.number().int().nonnegative(),
+  /** What Claude read in the entry, for an entry without a DOI or PMID (M72). */
+  read: z.object({ title: z.string().nullable(), firstAuthor: z.string().nullable(), year: z.number().int().nullable(), journal: z.string().nullable() }).nullable(),
 });
 export const paperListStateSchema = z.object({
   running: z.boolean(),

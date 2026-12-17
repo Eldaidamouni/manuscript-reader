@@ -127,6 +127,19 @@ describe("PubMed adapter contract", () => {
     expect(request).toHaveBeenCalledTimes(3);
   });
 
+  it("tries again when PubMed has a passing server error (502, 503, 504), then explains (M72)", async () => {
+    const down = (status: number) => new Response("", { status });
+    const replies = [down(502), down(503), Response.json({ esearchresult: { idlist: [], count: "4" } })];
+    const request = vi.fn<typeof fetch>(async () => replies.shift() ?? down(504));
+    const pause = vi.fn<(milliseconds: number, signal?: AbortSignal) => Promise<void>>(async () => undefined);
+    const provider = createPubMedProvider(
+      { baseUrl: origin, email: "a@example.test", tool: "reader", timeoutMs: 500 }, request, new RollingRequestLimiter(10), pause,
+    );
+    await expect(provider.count("cohort")).resolves.toBe(4);
+    await expect(provider.count("cohort")).rejects.toThrow("PubMed returned HTTP 504.");
+    expect(request).toHaveBeenCalledTimes(7);
+  });
+
   it("waits and tries again when PubMed is busy, then explains", async () => {
     const busy = (after?: string) => new Response("", { status: 429, headers: after ? { "retry-after": after } : {} });
     const replies = [busy("2"), busy(), Response.json({ esearchresult: { idlist: [], count: "7" } })];
