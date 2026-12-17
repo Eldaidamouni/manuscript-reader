@@ -80,7 +80,15 @@ export function GetPdfs({ rows, close, first }: {
     act.mutate({ path: "/api/pdf-inbox/expect", body: { paperId: row.paperId } });
   };
   const waiting = papers.filter(({ paperId }) => !attachedIds.includes(paperId));
-  const next = waiting.find((row) => !opened.includes(row.paperId) && sourceOf(row, prefix).kind !== "none");
+  const unopened = waiting.filter((row) => !opened.includes(row.paperId) && sourceOf(row, prefix).kind !== "none");
+  const next = unopened[0];
+  // Several at once, in the table's order (M75). Ten keeps the browser's tabs, and the publishers' robot checks, manageable.
+  const batch = unopened.slice(0, 10);
+  const openBatch = () => {
+    for (const row of batch) window.open((sourceOf(row, prefix) as { url: string }).url, "_blank", "noopener,noreferrer");
+    setOpened((list) => [...list, ...batch.map(({ paperId }) => paperId).filter((id) => !list.includes(id))]);
+    act.mutate({ path: "/api/pdf-inbox/expect", body: { paperId: batch.at(-1)!.paperId } });
+  };
 
   return (
     <Dialog title="Get PDFs" close={close} wide>
@@ -101,7 +109,9 @@ export function GetPdfs({ rows, close, first }: {
               const study = waiting.find(({ paperId }) => paperId === chosen)?.study;
               return (
                 <div key={file.id} className="get-pdfs-file">
-                  <p><strong>{file.fileName}</strong> arrived, but its DOI doesn’t match a paper here.
+                  <p><strong>{file.fileName}</strong> {file.doi
+                    ? <>arrived with DOI {file.doi}, which is not the DOI of any paper here. Check its title before you add it.</>
+                    : <>arrived, but Reader found no DOI in it.</>}
                     {file.title && <> Its title reads “{file.title.replace(/[\s.]+$/, "")}”.</>}</p>
                   <div className="form-actions">
                     {waiting.length > 1 && (
@@ -150,6 +160,9 @@ export function GetPdfs({ rows, close, first }: {
 
         <div className="dialog-actions">
           <button type="button" className="secondary-action" onClick={close}>Done</button>
+          {batch.length > 1 && (
+            <button type="button" className="secondary-action" onClick={openBatch}>Open next {batch.length}</button>
+          )}
           {next && (
             <button type="button" className="primary-action" onClick={() => open(next, (sourceOf(next, prefix) as { url: string }).url)}>
               Open next: {next.study}

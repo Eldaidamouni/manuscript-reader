@@ -23,7 +23,8 @@ function reviveDeleted(db: ReaderDatabase, sha: string, attaching: boolean) {
   return restorePaper(db, deleted.id)
 }
 
-type ImportOptions = { paperId?: string; aiPolicy?: AiPolicy }
+/** allowOtherDoi: the owner chose this paper for the file after Reader warned that the DOIs differ (M75). */
+type ImportOptions = { paperId?: string; aiPolicy?: AiPolicy; allowOtherDoi?: boolean }
 
 export async function importPaperFile(
   db: ReaderDatabase, dataDirectory: string, bytes: Buffer, filename: string, options: ImportOptions = {},
@@ -81,8 +82,8 @@ export async function importPaperPdf(
   // A manuscript draft cites other papers' DOIs and does not have its own.
   if (meta && options.word) Object.assign(meta, { title: options.word.title.slice(0, 1000), authors: [], doi: null, year: null, acceptedManuscript: false, hasTextLayer: meta.extractedPages.some(({ text }) => text.trim()) })
   if (!meta) throw new ReaderError(422, 'Could not open the PDF. Check that it is readable and has no password.')
-  if (target?.doi && meta.doi && normalizeDoi(target.doi) !== normalizeDoi(meta.doi)) {
-    throw new ReaderError(409, 'The PDF DOI differs from the DOI of this paper.')
+  if (target?.doi && meta.doi && normalizeDoi(target.doi) !== normalizeDoi(meta.doi) && !options.allowOtherDoi) {
+    throw new ReaderError(409, `This PDF’s DOI is ${normalizeDoi(meta.doi)}, but this paper’s is ${normalizeDoi(target.doi)}. Check that it is the same paper.`, 'doi_differs')
   }
 
   const identity = { title: meta.title, doi: meta.doi, year: meta.year, pmid: null }

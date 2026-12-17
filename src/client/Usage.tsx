@@ -55,13 +55,27 @@ function DailyChart({ usage }: { usage: AiUsage }) {
   );
 }
 
-function Breakdown({ title, groups, link, empty }: { title: string; groups: UsageGroup[]; link?: (key: string) => string; empty: string }) {
+/** Long lists show their first few until the owner asks for all of them (M74). */
+function ShowAll({ total, shown, noun, all, setAll }: { total: number; shown: number; noun: string; all: boolean; setAll: (all: boolean) => void }) {
+  if (total <= shown) return null;
+  return (
+    <button type="button" className="secondary-action usage-more" aria-expanded={all} onClick={() => setAll(!all)}>
+      {all ? "Show fewer" : `Show all ${total.toLocaleString()} ${noun}`}
+    </button>
+  );
+}
+
+function Breakdown({ title, groups, link, empty, first, noun }: {
+  title: string; groups: UsageGroup[]; link?: (key: string) => string; empty: string; first?: number; noun?: string;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = first && !all ? groups.slice(0, first) : groups;
   return (
     <section className="usage-section" aria-label={title}>
       <h2>{title}</h2>
       {groups.length === 0 && <p className="help-text">{empty}</p>}
       <ul className="usage-list">
-        {groups.map((group) => (
+        {shown.map((group) => (
           <li key={group.key}>
             {link ? <a href={link(group.key)}>{group.label}</a> : <span>{group.label}</span>}
             <small>{requests(group.requests)}, {formatTokens(group.inputTokens + group.outputTokens)} tokens</small>
@@ -69,6 +83,33 @@ function Breakdown({ title, groups, link, empty }: { title: string; groups: Usag
           </li>
         ))}
       </ul>
+      {first && <ShowAll total={groups.length} shown={first} noun={noun ?? "items"} all={all} setAll={setAll} />}
+    </section>
+  );
+}
+
+function RecentRequests({ rows }: { rows: AiUsage["recent"] }) {
+  const first = 10;
+  const [all, setAll] = useState(false);
+  return (
+    <section className="usage-section" aria-label="Recent requests">
+      <h2>Recent requests</h2>
+      <div className="usage-table">
+        <table>
+          <thead><tr><th>When</th><th>What</th><th>Tokens</th><th>Cost</th></tr></thead>
+          <tbody>
+            {(all ? rows : rows.slice(0, first)).map((row) => (
+              <tr key={row.id}>
+                <td>{new Date(row.createdAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
+                <td>{row.feature}{row.paperTitle && <small>{row.paperTitle}</small>}</td>
+                <td>{(row.inputTokens + row.outputTokens).toLocaleString()}</td>
+                <td>{row.estimated && row.costMicros !== null && "About "}{formatCost(row.costMicros)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ShowAll total={rows.length} shown={first} noun="requests" all={all} setAll={setAll} />
     </section>
   );
 }
@@ -158,6 +199,7 @@ export default function Usage() {
             <p className="help-text">Calculated from list prices for use inside Reader. Your bill in the <a href="https://platform.claude.com/usage" target="_blank" rel="noreferrer">Claude Console</a> is the final figure.
               {data.estimated && " Some token counts are estimates."}</p>
           </section>
+          {settings.data && <Limits settings={settings.data} />}
           {data.requests === 0 ? (
             <div className="empty-state">
               <h2>No AI use this month</h2>
@@ -171,30 +213,14 @@ export default function Usage() {
                 <Breakdown title="By feature" groups={data.features} empty="Nothing yet." />
                 <Breakdown title="By model" groups={data.models} empty="Nothing yet." />
               </div>
-              <Breakdown title="By paper" groups={data.papers} link={(id) => `/paper/${id}`} empty="No requests were about a single paper." />
-              <section className="usage-section" aria-label="Recent requests">
-                <h2>Recent requests</h2>
-                <div className="usage-table">
-                  <table>
-                    <thead><tr><th>When</th><th>What</th><th>Tokens</th><th>Cost</th></tr></thead>
-                    <tbody>
-                      {data.recent.map((row) => (
-                        <tr key={row.id}>
-                          <td>{new Date(row.createdAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
-                          <td>{row.feature}{row.paperTitle && <small>{row.paperTitle}</small>}</td>
-                          <td>{(row.inputTokens + row.outputTokens).toLocaleString()}</td>
-                          <td>{row.estimated && row.costMicros !== null && "About "}{formatCost(row.costMicros)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+              <Breakdown key={`papers-${month}`} title="By paper" groups={data.papers} link={(id) => `/paper/${id}`} empty="No requests were about a single paper." first={5} noun="papers" />
+              <RecentRequests key={`recent-${month}`} rows={data.recent} />
             </>
           )}
         </>
       )}
-      {settings.data && <Limits settings={settings.data} />}
+      {/* Limits stay reachable when the month's usage cannot be loaded. */}
+      {settings.data && !data && <Limits settings={settings.data} />}
     </main>
   );
 }

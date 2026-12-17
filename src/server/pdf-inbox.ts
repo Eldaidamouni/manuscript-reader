@@ -32,7 +32,7 @@ const idleLimit = 10 * 60 * 1000
 const lookEvery = 1500
 
 type Look = { size: number; modified: number; done: boolean }
-type Unsure = { id: string; fileName: string; title: string | null; expected: string | null; bytes: Buffer }
+type Unsure = { id: string; fileName: string; title: string | null; doi: string | null; expected: string | null; bytes: Buffer }
 type Session = {
   token: string | null; startedAt: number; lastAsked: number; waiting: Set<string>; expected: string | null
   looks: Map<string, Look>; attached: string[]; unsure: Map<string, Unsure>; problem: string | null
@@ -70,14 +70,15 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
         const paper = findPaper(db, paperId)
         return paper ? [{ paperId, study: studyLabel(paper), acceptedManuscript: !!paper.acceptedManuscript }] : []
       }),
-      unsure: [...session.unsure.values()].map(({ id, fileName, title, expected }) => ({
-        id, fileName, title, expected: expected ? label(expected) : null,
+      unsure: [...session.unsure.values()].map(({ id, fileName, title, doi, expected }) => ({
+        id, fileName, title, doi, expected: expected ? label(expected) : null,
       })),
     }
   }
 
-  function attach(current: Session, paperId: string, bytes: Buffer, fileName: string) {
-    return importPaperPdf(db, dataDirectory, bytes, fileName, { paperId }).then(({ paper }) => {
+  /** ownersChoice: the owner picked the paper after seeing the file's title and DOI, so a different DOI does not stop it (M75). */
+  function attach(current: Session, paperId: string, bytes: Buffer, fileName: string, ownersChoice = false) {
+    return importPaperPdf(db, dataDirectory, bytes, fileName, { paperId, allowOtherDoi: ownersChoice }).then(({ paper }) => {
       current.waiting.delete(paperId)
       if (!current.attached.includes(paper.id)) current.attached.push(paper.id)
     })
@@ -106,7 +107,7 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
       }
     }
     const id = ulid()
-    current.unsure.set(id, { id, fileName, title: meta.title, expected: current.expected, bytes })
+    current.unsure.set(id, { id, fileName, title: meta.title, doi, expected: current.expected, bytes })
   }
 
   /** Look in the folder once, or join the look already in progress. */
@@ -191,7 +192,7 @@ export function registerPdfInboxRoutes(app: Hono, db: ReaderDatabase, dataDirect
     const { fileId, paperId } = context.req.valid('json')
     const file = current?.unsure.get(fileId)
     if (!current || !file) throw new ReaderError(404, 'This PDF is no longer waiting. Open Get PDFs again.')
-    await attach(current, paperId, file.bytes, file.fileName)
+    await attach(current, paperId, file.bytes, file.fileName, true)
     current.unsure.delete(fileId)
     return context.json(state())
   })

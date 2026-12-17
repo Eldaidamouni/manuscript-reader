@@ -5,7 +5,7 @@ import { aiPolicySchema, paperSchema } from "../shared/library";
 import type { AiPolicy, Paper } from "../shared/library";
 import Dialog from "./Dialog";
 import { aiPolicyLabels } from "./labels";
-import { fetchReader, libraryRequest } from "./libraryRequest";
+import { fetchReader, libraryRequest, ReaderRequestError } from "./libraryRequest";
 import { navigate } from "./navigation";
 import { completeNewPaper } from "./paperActions";
 import { ReferenceEditor, ResolveReference, ZoteroImport } from "./References";
@@ -19,11 +19,13 @@ function ImportFile({ file, cancel, paper }: { file: File; cancel: () => void; p
   const [aiPolicy, setAiPolicy] = useState<AiPolicy>(paper?.aiPolicy ?? "local_only");
   const action = `${paper ? "Attach" : "Import"} ${isWord(file) ? "Word document" : "PDF"}`;
   const upload = useMutation({
-    mutationFn: () => {
+    /** anyway: the owner read the warning that the DOIs differ and attaches the file to this paper (M75). */
+    mutationFn: (anyway: boolean = false) => {
       const form = new FormData();
       form.set("file", file);
       form.set("aiPolicy", aiPolicy);
       if (paper) form.set("paperId", paper.id);
+      if (paper && anyway) form.set("allowOtherDoi", "1");
       return libraryRequest("/api/papers/import", paperSchema, { method: "POST", body: form });
     },
     onSuccess: async (saved) => {
@@ -39,7 +41,7 @@ function ImportFile({ file, cancel, paper }: { file: File; cancel: () => void; p
 
   return (
     <Dialog title={action} close={cancel} busy={upload.isPending}>
-      <form className="dialog-form" onSubmit={(event) => { event.preventDefault(); if (!upload.isPending) upload.mutate(); }}>
+      <form className="dialog-form" onSubmit={(event) => { event.preventDefault(); if (!upload.isPending) upload.mutate(false); }}>
         <p className="import-filename">{file.name}</p>
         {isWord(file) && (
           <p className="help-text">Reader makes a PDF copy on this computer so you can highlight it. Pages may break differently than in Word.
@@ -55,6 +57,9 @@ function ImportFile({ file, cancel, paper }: { file: File; cancel: () => void; p
         <p id="policy-help" className="help-text">Keep confidential papers, such as manuscripts under review, local or disabled.
           Asking Claude about this paper needs “Cloud or local”.</p>
         {upload.isError && <p role="alert" className="reading-error">{upload.error.message}</p>}
+        {paper && upload.error instanceof ReaderRequestError && upload.error.code === "doi_differs" && (
+          <button type="button" className="secondary-action" disabled={upload.isPending} onClick={() => upload.mutate(true)}>Attach anyway</button>
+        )}
         <div className="dialog-actions">
           <button type="button" className="secondary-action" disabled={upload.isPending} onClick={cancel}>Cancel</button>
           <button type="submit" className="primary-action" disabled={upload.isPending}>

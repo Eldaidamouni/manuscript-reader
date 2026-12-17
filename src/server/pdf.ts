@@ -46,7 +46,10 @@ function cleanDoi(candidate: string) {
 const otherArticle = /\b(?:editorial|comment(?:s|ary)?|correspondence|erratum|corrigendum|correction|related article|companion|accompanying|see (?:also|page|p\.))\b[^.]*$/i
 
 export function findDoi(pages: Page[]) {
+  // A DOI cannot end in a hyphen or slash, so one that does was broken across lines by the PDF:
+  // "10.1000/S0000-" then "0000(10)00001-5" (M75).
   const text = pages.slice(0, 2).map((page) => page.text).join('\n')
+    .replace(/(\b10\.\d{4,9}\/(?:[-._;()/:A-Z0-9]*[-/])?)[ \t]*\n[ \t]*(?=[A-Z0-9(])/gi, '$1')
   const pattern = /(\bdoi\s*:?\s*|https?:\/\/(?:dx\.)?doi\.org\/)?\b(10\.\d{4,9}\/[-._;()/:A-Z0-9]+)/gi
   const own = [...text.matchAll(pattern)].filter((match) =>
     !otherArticle.test(text.slice(Math.max(0, match.index - 160), match.index).replace(/\s+/g, ' ')))
@@ -107,9 +110,34 @@ export function printedTitle(items: PositionedText[]) {
     .sort((a, b) => b.size - a.size)[0]?.text ?? null
 }
 
+// Windows-1252 letters at 0x80–0x9f, to turn text that was read in that character set back into its bytes.
+const windows1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ'
+const misread = /[\u00c2-\u00f4][\u0080-\u00bf€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/
+
+/** Text a PDF stored in UTF-8 but that was read as Windows-1252 ("120â€ˆ000", "patientâ€™s") is read again; odd spaces become plain ones (M75). */
+export function repairText(text: string) {
+  let repaired = text
+  if (misread.test(text)) {
+    const bytes: number[] = []
+    for (const letter of text) {
+      const code = letter.codePointAt(0)!
+      const high = windows1252.indexOf(letter)
+      if (high >= 0) bytes.push(0x80 + high)
+      else if (code <= 0xff) bytes.push(code)
+      else { bytes.length = 0; break }
+    }
+    try {
+      if (bytes.length) repaired = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes))
+    } catch {
+      // Not UTF-8 read the wrong way after all: the text stays as it was.
+    }
+  }
+  return repaired.replace(/[\u00a0\u2000-\u200a\u202f\u205f]/g, ' ')
+}
+
 function infoField(info: object, key: string) {
   const value: unknown = Reflect.get(info, key)
-  return typeof value === 'string' ? value.trim() : ''
+  return typeof value === 'string' ? repairText(value).trim() : ''
 }
 
 function splitAuthors(author: string) {

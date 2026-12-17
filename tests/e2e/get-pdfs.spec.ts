@@ -59,7 +59,7 @@ test("Get PDFs opens each paper in the browser and adds the PDFs saved to Downlo
     await dialog.getByRole("button", { name: "Open next: Zed 2020" }).click();
     await (await next).close();
     await writeFile(join(downloads, "zed.pdf"), textPdf(["A trial of a new drug", "Results for 31 people."]));
-    await expect(dialog).toContainText("zed.pdf arrived, but its DOI doesn’t match a paper here.");
+    await expect(dialog).toContainText("zed.pdf arrived, but Reader found no DOI in it.");
     await expect(dialog.getByRole("status")).toHaveText("Added 1 of 4.");
     await dialog.getByRole("button", { name: "Add to Zed 2020" }).click();
     await expect(dialog.getByRole("status")).toHaveText("Added 2 of 4.");
@@ -148,7 +148,7 @@ test("the paper menu and the Add button name the same waiting paper, after the l
     // The browser saves Zed again, stamped differently: nothing to ask about.
     await writeFile(join(downloads, "zed (1).pdf"), textPdf(["A trial of a new drug", "doi:10.5555/zed.1", "Downloaded again"]));
     await writeFile(join(downloads, "scan.pdf"), textPdf(["A registry of heart failure", "Results for 31 people."]));
-    await expect(dialog).toContainText("scan.pdf arrived, but its DOI doesn’t match a paper here.");
+    await expect(dialog).toContainText("scan.pdf arrived, but Reader found no DOI in it.");
     await expect(dialog).not.toContainText("zed (1).pdf");
     const menu = dialog.getByRole("combobox", { name: "Paper for scan.pdf" });
     const chosen = await menu.locator("option:checked").textContent();
@@ -213,6 +213,63 @@ test("the Papers tab gets PDFs the same way: its button and its links open Get P
     await expect(dialog.getByRole("status")).toHaveText("Added 1 of 1.");
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(box).toHaveCount(0);
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Get PDFs opens several papers at once, and a PDF with another DOI is added when the owner chooses, after a warning (M75)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const dir = await mkdtemp(join(tmpdir(), "reader-get-pdfs-e2e-"));
+  const downloads = join(dir, "Downloads");
+  await mkdir(downloads);
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(join(dir, "data"), { LLM_PROVIDER: "fake", READER_DOWNLOADS_DIR: downloads });
+    const { url } = reader;
+    const headers = { Origin: url };
+    const reference = async (title: string, author: string, doi: string) => paperSchema.parse(await (await page.request.post(url + "/api/references", { headers, data: {
+      title, authors: [author], journal: null, year: 2020, doi, pmid: null, pmcid: null, abstract: "A short abstract.",
+    } })).json());
+    const papers: { id: string }[] = [];
+    for (const [n, author] of ["Ann Zed", "Mia Lee", "Bo Yi", "Kai Ito", "Eva Roe", "Uma Sen", "Tom Vos", "Ida Fox", "Lou Ng", "Max Orr", "Nia Poe", "Oto Qi"].entries()) papers.push(await reference(`Example study number ${n + 1}`, author, `10.5555/example.${n + 1}`));
+    const project = projectSchema.parse(await (await page.request.post(url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+    await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: papers.map(({ id }) => id) } });
+    expect((await page.request.put(url + "/api/settings/library-link", { headers, data: { prefix: "https://proxy.example.edu/login?url=" } })).ok()).toBe(true);
+    await page.context().route("https://proxy.example.edu/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>Library</p>" }));
+    await page.goto(`${url}/projects/${project.id}?tab=evidence`);
+    await page.getByRole("button", { name: "Get PDFs" }).click();
+    const dialog = page.getByRole("dialog", { name: "Get PDFs" });
+
+    // Ten at a time, in the table's order; then the two left.
+    const popups: string[] = [];
+    page.on("popup", (popup) => { popups.push(popup.url()); void popup.close(); });
+    await dialog.getByRole("button", { name: "Open next 10" }).click();
+    await expect.poll(() => popups.length).toBe(10);
+    await expect(dialog.getByText("Open again", { exact: true })).toHaveCount(10);
+    await dialog.getByRole("button", { name: "Open next 2" }).click();
+    await expect.poll(() => popups.length).toBe(12);
+    await expect(dialog.getByRole("button", { name: /^Open next/ })).toHaveCount(0);
+
+    // A print copy with another DOI: Reader says which DOI it read and adds it when the owner chooses.
+    await writeFile(join(downloads, "print.pdf"), textPdf(["Example study number 1", "doi:10.5555/print.1"]));
+    await expect(dialog).toContainText("print.pdf arrived with DOI 10.5555/print.1, which is not the DOI of any paper here. Check its title before you add it.");
+    await dialog.getByRole("combobox", { name: "Paper for print.pdf" }).selectOption({ label: "Zed 2020" });
+    await dialog.getByRole("button", { name: "Add to Zed 2020" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("Added 1 of 12.");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    // Attach on a paper's own page warns first, then attaches when the owner says so.
+    await page.goto(`${url}/paper/${papers[1].id}`);
+    await page.getByLabel("PDF or Word file").setInputFiles({ name: "lee.pdf", mimeType: "application/pdf", buffer: textPdf(["Example study number 2", "doi:10.5555/print.2"]) });
+    const attach = page.getByRole("dialog", { name: "Attach PDF" });
+    await attach.getByRole("button", { name: "Attach PDF" }).click();
+    await expect(attach.getByRole("alert")).toHaveText("This PDF’s DOI is 10.5555/print.2, but this paper’s is 10.5555/example.2. Check that it is the same paper.");
+    await attach.getByRole("button", { name: "Attach anyway" }).click();
+    await expect(attach).toHaveCount(0);
+    await expect.poll(async () => paperSchema.parse(await (await page.request.get(`${url}/api/papers/${papers[1].id}`)).json()).fileSha256).not.toBeNull();
   } finally {
     await reader?.stop();
     await rm(dir, { recursive: true, force: true });

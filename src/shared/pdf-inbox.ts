@@ -15,6 +15,8 @@ export const pdfInboxStateSchema = z.object({
     fileName: z.string(),
     /** The title found in the PDF, to help the owner decide. */
     title: z.string().nullable(),
+    /** The DOI found in the PDF, shown beside the warning (M75). */
+    doi: z.string().nullable(),
     /** The paper the owner opened last, which this file most likely is. */
     expected: z.object({ paperId: z.ulid(), study: z.string() }).nullable(),
   })),

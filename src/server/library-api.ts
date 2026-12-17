@@ -129,7 +129,7 @@ export function registerLibraryRoutes(app: Hono, db: ReaderDatabase, dataDirecto
     if (!paperId.success) return context.json({ error: 'Choose a valid library paper.' }, 400)
 
     const { paper, created, fileAdded } = await importPaperFile(db, dataDirectory, Buffer.from(await file.arrayBuffer()), file.name, {
-      paperId: paperId.data, aiPolicy: aiPolicy.data,
+      paperId: paperId.data, aiPolicy: aiPolicy.data, allowOtherDoi: !!paperId.data && form?.get('allowOtherDoi') === '1',
     })
     // Tells a file that completed a known paper from one that was already here.
     context.header('X-Reader-File-Added', fileAdded ? '1' : '0')

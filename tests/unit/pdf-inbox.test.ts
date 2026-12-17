@@ -19,6 +19,7 @@ async function withInbox(run: (tools: {
   reference: (doi: string | null, title: string) => Promise<string>
   check: () => Promise<ReturnType<typeof pdfInboxStateSchema.parse>>
   upload: (lines: string[]) => Promise<ReturnType<typeof paperSchema.parse>>
+  sendForm: (form: FormData) => Promise<Response>
 }) => Promise<void>, { folder }: { folder?: (root: string) => string } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'reader-m63-'))
   const directory = join(root, 'data')
@@ -37,6 +38,7 @@ async function withInbox(run: (tools: {
         title, authors: ['Ann Zed'], journal: null, year: 2020, doi, pmid: null, pmcid: null, abstract: 'A short abstract.',
       })).json()).id,
       check: async () => pdfInboxStateSchema.parse(await (await call('POST', '/api/pdf-inbox/check')).json()),
+      sendForm: async (form) => app.request(origin + '/api/papers/import', { method: 'POST', headers: { Origin: origin }, body: form }),
       upload: async (lines) => {
         const form = new FormData()
         form.append('file', new File([new Uint8Array(textPdf(lines))], 'paper.pdf', { type: 'application/pdf' }))
@@ -87,9 +89,9 @@ it('attaches a downloaded PDF only when its DOI matches a waiting paper, and ask
   expect(fileOf(db, beta)).toBeNull()
   const before = db.select().from(papers).all().length
 
-  // A PDF whose DOI is another paper's is refused even on the owner's click.
+  // The owner can leave a file out.
   const other = asking.unsure.find(({ fileName }) => fileName === 'other.pdf')!
-  expect((await call('POST', '/api/pdf-inbox/attach', { fileId: other.id, paperId: beta })).status).toBe(409)
+  expect(other.doi).toBe('10.5555/other.9')
   expect((await call('POST', '/api/pdf-inbox/ignore', { fileId: other.id })).status).toBe(200)
   const noDoi = asking.unsure.find(({ fileName }) => fileName === 'no-doi.pdf')!
   const attached = pdfInboxStateSchema.parse(await (await call('POST', '/api/pdf-inbox/attach', { fileId: noDoi.id, paperId: beta })).json())
@@ -103,6 +105,38 @@ it('attaches a downloaded PDF only when its DOI matches a waiting paper, and ask
   expect((await call('POST', '/api/pdf-inbox/stop', {})).status).toBe(200)
   await writeFile(join(downloads, 'late.pdf'), textPdf(['Beta trial', 'doi:10.5555/beta.2']))
   expect(await check()).toMatchObject({ watching: false, unsure: [] })
+}))
+
+it('adds a PDF whose DOI differs when the owner chooses the paper, after warning with both DOIs (M75)', () => withInbox(async ({ db, downloads, call, reference, check, sendForm }) => {
+  const beta = await reference('10.5555/beta.2', 'Beta trial of a new drug')
+  await call('POST', '/api/pdf-inbox/start', { paperIds: [beta] })
+  await writeFile(join(downloads, 'beta-print.pdf'), textPdf(['Beta trial of a new drug', 'doi:10.5555/beta.print.2', 'Results.']))
+  await check()
+  const file = (await check()).unsure[0]
+  expect(file).toMatchObject({ fileName: 'beta-print.pdf', doi: '10.5555/beta.print.2' })
+  const after = pdfInboxStateSchema.parse(await (await call('POST', '/api/pdf-inbox/attach', { fileId: file.id, paperId: beta })).json())
+  expect(after.attached.map(({ paperId }) => paperId)).toEqual([beta])
+  expect(fileOf(db, beta)).not.toBeNull()
+  // The paper keeps its own DOI.
+  expect(db.select({ id: papers.id, doi: papers.doi }).from(papers).all().find(({ id }) => id === beta)?.doi).toBe('10.5555/beta.2')
+
+  // Add PDF on one paper warns first, then adds it when the owner says so.
+  const gamma = await reference('10.5555/gamma.3', 'Gamma registry analysis')
+  const send = async (allow: boolean) => {
+    const form = new FormData()
+    form.append('file', new File([new Uint8Array(textPdf(['Gamma registry analysis', 'doi:10.5555/gamma.print.3']))], 'gamma.pdf', { type: 'application/pdf' }))
+    form.append('paperId', gamma)
+    if (allow) form.append('allowOtherDoi', '1')
+    return sendForm(form)
+  }
+  const warned = await send(false)
+  expect(warned.status).toBe(409)
+  expect(await warned.json()).toEqual({
+    error: 'This PDF’s DOI is 10.5555/gamma.print.3, but this paper’s is 10.5555/gamma.3. Check that it is the same paper.', code: 'doi_differs',
+  })
+  expect(fileOf(db, gamma)).toBeNull()
+  expect((await send(true)).status).toBe(200)
+  expect(fileOf(db, gamma)).not.toBeNull()
 }))
 
 it('skips a second copy of a PDF already added, even when the publisher stamped each copy differently (M65)', () => withInbox(async ({ db, downloads, call, reference, check, upload }) => {

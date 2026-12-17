@@ -10,7 +10,7 @@ import { paperSchema } from "../../src/shared/library";
 import { pandocCommand } from "../../src/server/adapters/pandoc";
 import { createApp } from "../../src/server/app";
 import { openDatabase } from "../../src/server/database";
-import { findDoi, pageLines, printedTitle } from "../../src/server/pdf";
+import { findDoi, pageLines, printedTitle, repairText } from "../../src/server/pdf";
 import { createLibraryArchive, restoreLibraryArchive } from "../../src/server/storage-archive";
 
 let root: string;
@@ -30,6 +30,21 @@ describe("paper identity", () => {
     const text = "See page 3531 for the editorial comment on this article (doi:10.1093/eurheartj/eht382)\nAims\nText.\ndoi:10.1093/eurheartj/eht343 ";
     expect(findDoi([{ pageNumber: 1, text }])).toBe("10.1093/eurheartj/eht343");
     expect(findDoi([{ pageNumber: 1, text: text.split("\n")[0] }])).toBeNull();
+  });
+
+  it("reads a DOI the PDF broke across two lines after a hyphen or slash (M75)", () => {
+    expect(findDoi([{ pageNumber: 1, text: "Journal 2010; 1: 1–9\nDOI:10.1000/S0000-\n0000(10)00001-5\nSee Comment" }])).toBe("10.1000/s0000-0000(10)00001-5");
+    expect(findDoi([{ pageNumber: 1, text: "https://doi.org/10.1000/\nexample.2024.12\nAbstract" }])).toBe("10.1000/example.2024.12");
+    // A DOI that ends a line whole is not joined to the word below it.
+    expect(findDoi([{ pageNumber: 1, text: "doi:10.1000/example.7\nMethods\nText" }])).toBe("10.1000/example.7");
+  });
+
+  it("repairs a title stored in the wrong character set, and plain spaces replace odd ones (M75)", () => {
+    expect(repairText("a study of 120â€ˆ000 people")).toBe("a study of 120 000 people");
+    expect(repairText("The patientâ€™s view")).toBe("The patient’s view");
+    // Correct text with accents is left alone.
+    expect(repairText("Sällman Almén and Gutiérrez")).toBe("Sällman Almén and Gutiérrez");
+    expect(repairText("A â test")).toBe("A â test");
   });
 
   it("joins the largest lines into the printed title", () => {
