@@ -80,6 +80,8 @@ interface LibraryReaderProps {
   onLookup?: (source: Omit<LiteratureContext, "paperId">) => void;
   activeHighlight?: RequestedHighlight;
   requestedPage?: RequestedPage;
+  /** Beside other work, as in the Review (M78): it does not save where reading stopped, count as opening the paper, take ⌘F or offer full screen. */
+  embedded?: boolean;
 }
 
 interface HighlightNote { text: string; open: () => void; /** How many markers are already at this height in the same margin. */ slot: number }
@@ -326,7 +328,7 @@ const PageThumbnail = memo(function PageThumbnail({ document, pageNumber, active
   );
 });
 
-function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisabled, onLookup, requestedPage }: LibraryReaderProps & {
+function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisabled, onLookup, requestedPage, embedded = false }: LibraryReaderProps & {
   document: PDFDocumentProxy;
 }) {
   const apiRoot = `/api/papers/${paper.id}`;
@@ -494,9 +496,10 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
 
   // Home lists the papers opened last. Losing a date is harmless, so a failure needs no message.
   useEffect(() => {
+    if (embedded) return;
     queryClient.setQueryData<Paper[]>(papersQuery("").queryKey, (known) => known?.map((item) => item.id === paper.id ? { ...item, lastReadAt: Date.now() } : item));
     void fetch(`/api/papers/${paper.id}/opened`, { method: "PUT", keepalive: true }).catch(() => undefined);
-  }, [paper.id, queryClient]);
+  }, [paper.id, queryClient, embedded]);
 
   // Return to the place where reading stopped, unless a link asks for a particular passage.
   const [stoppedAt] = useState(paper.readingPosition);
@@ -505,6 +508,8 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
     if (!viewer) return;
     const { container } = viewer;
     if (startAt) scrollToPosition(viewer, startAt);
+    // A paper opened beside other work leaves where reading stopped as it was.
+    if (embedded) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Read while the page is on screen. When the paper closes, it has already left the document.
@@ -534,7 +539,7 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
       window.removeEventListener("pagehide", flush);
       flush();
     };
-  }, [viewer, startAt, paper.id, queryClient]);
+  }, [viewer, startAt, paper.id, queryClient, embedded]);
 
   useEffect(() => viewer ? watchNearPages(viewer) : undefined, [viewer]);
 
@@ -665,7 +670,7 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
     setFind(text);
   }
   useEffect(() => {
-    if (!paper.hasTextLayer) return;
+    if (!paper.hasTextLayer || embedded) return;
     // The browser's own search sees only the pages drawn so far. Pressing the keys again in the field still opens it.
     const pressed = (event: globalThis.KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "f") return;
@@ -676,7 +681,7 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
     };
     window.addEventListener("keydown", pressed);
     return () => window.removeEventListener("keydown", pressed);
-  }, [paper.hasTextLayer, openFind]);
+  }, [paper.hasTextLayer, openFind, embedded]);
   function goBack() {
     const position = trail.at(-1);
     if (!viewer || !position) return;
@@ -1227,7 +1232,7 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
               <button type="button" disabled={!canRedo} onClick={() => takeStep("redo")}><Redo2 size={16} />Redo highlight change<kbd>⇧⌘Z</kbd></button>
               <hr />
               <button type="button" aria-pressed={dim} onClick={() => setDim(!dim)}><Moon size={16} />Dim pages{dim && <Check size={15} className="menu-check" aria-hidden="true" />}</button>
-              {!fullscreen.on && (
+              {!fullscreen.on && !embedded && (
                 <button type="button" onClick={() => { fullscreen.enter(); setNotice(fullscreenHelp, false); }}><Maximize size={16} />Full screen</button>
               )}
               <a href={`${apiRoot}/pdf`} target="_blank" rel="noopener"><Printer size={16} />Open PDF to print</a>

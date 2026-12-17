@@ -23,8 +23,11 @@ const configSchema = z.object({
     paper_summary_abstract: taskSchema,
     /** Quotes for numbers a value states but its quotes do not hold, from the pages that print them (M76). */
     paper_quotes: taskSchema,
-    /** "Across these papers": the table's values for a project's papers, compared. */
-    project_synthesis: taskSchema,
+    /** Review (M78): plan the themes, write each, read each again, and sum up. */
+    review_plan: taskSchema,
+    review_section: taskSchema,
+    review_critique: taskSchema,
+    review_summary: taskSchema,
   }),
   models: z.array(z.object({
     id: z.string(), name: z.string(), offered: z.boolean(), ...rate,

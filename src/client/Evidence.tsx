@@ -10,7 +10,6 @@ import {
 import type { EvidenceCoverage, EvidenceProgress, EvidenceRow } from "../shared/evidence";
 import { suggestionLabel } from "../shared/projects";
 import type { SummaryFieldKey } from "../shared/projects";
-import { AcrossPapers } from "./AcrossPapers";
 import { AddPdfButton } from "./AddPaper";
 import { aiSettingsKey } from "./aiRequest";
 import Dialog from "./Dialog";
@@ -517,13 +516,6 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
       {coverage.data && coverage.data.total > 0 && (
         <Coverage coverage={coverage.data} rows={rows} columns={columns} busy={!!progress.data?.running} read={(unread) => setFilling({ rows: unread })}
           getPdfs={() => setGetting(true)} findQuotes={() => setFindingQuotes(true)} />
-      )}
-      {rows.length > 0 && (
-        <AcrossPapers projectId={projectId} canOpen={(paperId) => rows.some((row) => row.paperId === paperId)}
-          openCell={(paperId, column) => {
-            const row = rows.find((candidate) => candidate.paperId === paperId);
-            if (row) setOpen({ row, column });
-          }} />
       )}
       <div className="evidence-filters">
         <select aria-label="Order" value={sort} onChange={(event) => setView({ columns, sort: evidenceSortSchema.parse(event.target.value) })}>

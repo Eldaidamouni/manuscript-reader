@@ -20,6 +20,8 @@ export async function runAiOperation(
     paperId?: string
     system: string
     prompt: string
+    /** Sources that stay the same between calls, which a provider may cache. */
+    context?: string
     maxOutputTokens?: number
     effort?: 'low'
     schema?: Record<string, unknown>
@@ -30,7 +32,7 @@ export async function runAiOperation(
   const { task, system, prompt, signal, authorize } = options
   const providerLimit = provider.maxOutputTokens ?? 2048
   const maxOutputTokens = Math.min(providerLimit, options.maxOutputTokens ?? providerLimit)
-  const inputTokens = estimateInputTokens(prompt, system)
+  const inputTokens = estimateInputTokens(prompt + (options.context ?? ''), system)
   const id = ulid()
   db.transaction((tx) => {
     const now = new Date()
@@ -57,7 +59,7 @@ export async function runAiOperation(
   let reported: TokenUsage | undefined
   let partial = false
   try {
-    for await (const event of provider.stream({ system, prompt, signal, maxOutputTokens, effort: options.effort, schema: options.schema })) {
+    for await (const event of provider.stream({ system, prompt, context: options.context, signal, maxOutputTokens, effort: options.effort, schema: options.schema })) {
       if (event.type === 'usage') {
         if (Number.isSafeInteger(event.inputTokens) && event.inputTokens >= 0 &&
             Number.isSafeInteger(event.outputTokens) && event.outputTokens >= 0) {

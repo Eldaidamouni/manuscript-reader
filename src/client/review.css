@@ -1,0 +1,344 @@
+/* Review (M78): the review on the left; a sentence's card and the cited paper beside it on the right. */
+.project-review {
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.project-review[data-aside="card"] {
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+}
+
+.project-review[data-aside="paper"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.review-main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 1.5rem 2.5rem;
+}
+
+.review-main > * {
+  max-width: 48rem;
+}
+
+.review-question label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+
+.review-question textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.review-question .help-text {
+  margin: 0.3rem 0 1rem;
+}
+
+.review-subhead {
+  margin: 0.5rem 0 0.4rem;
+  font-size: 0.9375rem;
+}
+
+.review-steps {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+}
+
+.review-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.review-steps svg {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+.review-steps b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.review-sending {
+  margin: 0 0 0.9rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.4rem;
+  background: var(--side);
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.review-sending p {
+  margin: 0.15rem 0;
+}
+
+.review-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin: 0 0 1rem;
+}
+
+.review-progress p {
+  margin: 0;
+}
+
+.review-progress progress {
+  width: 10rem;
+}
+
+.review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.review-look {
+  color: var(--amber);
+}
+
+.review-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.review-stale,
+.review-note {
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--amber-soft);
+  color: var(--ink);
+}
+
+.review-section {
+  margin-top: 1.25rem;
+}
+
+.review-section > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.review-strength {
+  padding: 0.05rem 0.5rem;
+  border-radius: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.review-strength[data-strength="consistent"] {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.review-strength[data-strength="mixed"] {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.review-strength[data-strength="limited"] {
+  background: var(--side);
+  color: var(--muted);
+}
+
+.review-strength-reason {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.review-sources {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.review-prose {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+.review-sentence {
+  border-radius: 0.2rem;
+  cursor: pointer;
+}
+
+.review-sentence[data-state="issue"] {
+  text-decoration: underline wavy var(--red);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.review-sentence[data-state="concern"] {
+  text-decoration: underline wavy var(--amber);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.review-sentence[data-selected] {
+  background: var(--blue-soft);
+}
+
+.review-cite {
+  padding: 0 0.1rem;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.review-cite:hover {
+  color: var(--blue-dark);
+}
+
+.review-flag {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 0.15rem;
+  padding: 0.1rem;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  cursor: pointer;
+}
+
+.review-sentence[data-state="issue"] .review-flag {
+  color: var(--red);
+}
+
+.review-reporting ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.875rem;
+}
+
+.review-aside {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+}
+
+.review-card {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.project-review[data-aside="card"] .review-card {
+  max-height: none;
+  border-bottom: 0;
+}
+
+.review-card > header,
+.review-paper > header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.review-card h3,
+.review-paper h3 {
+  margin: 0;
+  overflow: hidden;
+  flex: 1;
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-problems {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+}
+
+.review-problems li[data-kind="issue"] {
+  color: var(--red);
+}
+
+.review-problems li[data-kind="concern"] {
+  color: var(--amber);
+}
+
+.review-card-cite {
+  margin-top: 0.5rem;
+}
+
+.review-card-cite figure {
+  margin: 0.25rem 0 0.4rem;
+}
+
+.review-card-cite blockquote {
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.3rem;
+  background: var(--side);
+}
+
+.review-card-cite figcaption {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.review-card-cite figcaption[data-found="false"] {
+  color: var(--red);
+}
+
+.review-paper {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.review-paper > header {
+  flex: none;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-paper > .reader-workspace {
+  min-height: 0;
+  flex: 1;
+}
+
+@media (max-width: 78rem) {
+  .project-review,
+  .project-review[data-aside] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-aside {
+    height: 85dvh;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}

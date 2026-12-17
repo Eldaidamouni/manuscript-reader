@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import type { AiPolicy } from '../shared/library'
 import { studyLabel } from '../shared/passages'
 import { notInAbstract, type SummaryFieldKey } from '../shared/projects'
-import { capsuleKeys, type Capsule } from '../shared/synthesis'
 import type { ReaderDatabase } from './database'
 import { tablePapers } from './project-store'
 import { readPaperSummary, summaryKeys } from './summary-store'
@@ -64,22 +63,6 @@ export function projectStudyFacts(db: ReaderDatabase, projectId: string): Projec
   const gaps: ProjectFacts['gaps'] = {}
   for (const { paper, missing } of read) for (const key of missing) gaps[key] = [...gaps[key] ?? [], paper.paperId]
   return { papers: read.map(({ paper }) => paper), gaps }
-}
-
-/** Each paper in one line, from the table alone: no AI, no cost. */
-export function paperCapsules(facts: ProjectFacts): Capsule[] {
-  // A paper whose only values are "Not reported" has still been read.
-  const reported = new Set(Object.values(facts.gaps).flat())
-  return facts.papers.map(({ paperId, study, fields }) => {
-    const parts = capsuleKeys.flatMap((key) => fields[key] ? [fields[key]] : [])
-    return {
-      paperId, study,
-      parts: parts.map(({ key, text, brief }) => ({ key, text: brief ?? text })),
-      read: Object.keys(fields).length > 0 || reported.has(paperId),
-      checked: parts.length > 0 && parts.every(({ status }) => status === 'confirmed'),
-      abstractOnly: parts.some(({ source }) => source === 'abstract'),
-    }
-  })
 }
 
 /**

@@ -80,7 +80,71 @@ function paperQuotes(prompt: string) {
   })) });
 }
 
+/*
+ * Review (M78). A review prompt is "TASK: …", a line of instructions, then a JSON line; a section and its second
+ * reading also get the theme's sources as context, "REVIEW SOURCES" and a JSON line.
+ */
+type ReviewStudy = { key: string; text?: string; values: Record<string, { value: string; quotes: string[] }> };
+type ReviewReplySentence = { text: string; cites: { paper: string; quotes: string[] }[]; concern?: string };
+const reviewParts = (script: string) => {
+  const [prompt, sources] = script.split("\n\nREVIEW SOURCES\n");
+  const payload = JSON.parse(prompt.split("\n")[2] ?? "{}") as Record<string, unknown>;
+  return { payload, sources: sources ? JSON.parse(sources) as { studies: ReviewStudy[] } : null };
+};
+
+/** The first sentence of a study's text with a number and at least eight words, or one of its value quotes. */
+function cleanQuote(study: ReviewStudy) {
+  const sentences = (study.text ?? "").replace(/\[p\.\d+\]\n/g, "").split(/(?<=[.!?])\s+/u).map((sentence) => sentence.replace(/\s+/g, " ").trim());
+  const found = sentences.find((sentence) => /\d/.test(sentence) && sentence.split(" ").length >= 8 && sentence.length < 300);
+  return found ?? Object.values(study.values).flatMap(({ quotes }) => quotes).find((quote) => /\d/.test(quote)) ?? Object.values(study.values)[0]?.quotes[0] ?? "";
+}
+
+/**
+ * A section from the theme's first two studies. The first sentence is clean: its quote is a sentence of the first
+ * study's text and its number is in it. The rest are Reader's bad cases: an invented number (987654), causal wording
+ * for one observational study ("causes"), and a quote not in the second study ("FAKE QUOTE NOT IN PAPER").
+ */
+function reviewSection(script: string) {
+  const { sources } = reviewParts(script);
+  const [first, second] = sources?.studies ?? [];
+  const quote = first ? cleanQuote(first) : "";
+  const number = /\d[\d,.]*\d|\d/.exec(quote)?.[0] ?? "";
+  const cite = (study: ReviewStudy | undefined, quotes: string[]) => study ? [{ paper: study.key, quotes }] : [];
+  const sentences: ReviewReplySentence[][] = [[
+    { text: `Higher values were associated with the outcome (${number}) [@${first?.key}].`, cites: cite(first, [quote]) },
+    { text: `The effect was 987654 in every group [@${first?.key}].`, cites: cite(first, [quote]) },
+  ], [
+    { text: `The marker causes poor outcomes [@${first?.key}].`, cites: cite(first, [quote]) },
+    ...second ? [{ text: `A second study reached a similar conclusion [@${second.key}].`, cites: cite(second, ["FAKE QUOTE NOT IN PAPER"]) }] : [],
+  ]];
+  return { strength: "mixed", strengthReason: "The studies differ in design and population.", paragraphs: sentences.map((items) => ({ sentences: items })) };
+}
+
+function scriptedReview(script: string) {
+  const { payload } = reviewParts(script);
+  if (script.startsWith("TASK: REVIEW_PLAN\n")) {
+    const studies = (payload.studies ?? []) as { key: string }[];
+    return { themes: [{ title: "Markers and outcomes", focus: "How the marker relates to outcomes", papers: studies.map(({ key }) => ({ paper: key, role: "supports" })) }] };
+  }
+  if (script.startsWith("TASK: REVIEW_SECTION\n")) return reviewSection(script);
+  if (script.startsWith("TASK: REVIEW_CRITIQUE\n")) {
+    // The draft as it came, with one concern on its first sentence.
+    const draft = payload.draft as { strength: string; strengthReason: string; paragraphs: { sentences: ReviewReplySentence[] }[] };
+    return { ...draft, paragraphs: draft.paragraphs.map(({ sentences }, paragraph) => ({ sentences: sentences.map((sentence, index) => ({
+      ...sentence, concern: paragraph === 0 && index === 0 ? "Does not say which model the estimate comes from." : "",
+    })) })) };
+  }
+  // REVIEW_SUMMARY: a bottom line citing the first section's clean sentence, and a gap without numbers or citations.
+  const sections = (payload.sections ?? []) as { paragraphs: ReviewReplySentence[][] }[];
+  const clean = sections[0]?.paragraphs[0]?.[0]?.cites[0];
+  return {
+    bottomLine: clean ? [{ text: `Across the studies, higher values were associated with the outcome [@${clean.paper}].`, cites: [clean] }] : [],
+    gaps: [{ text: "No study reported results for women separately.", cites: [] }],
+  };
+}
+
 function scriptedAnswer(prompt: string): string {
+  if (prompt.startsWith("TASK: REVIEW_")) return JSON.stringify(scriptedReview(prompt));
   if (prompt.startsWith("TASK: PAPER_QUOTES\n")) return paperQuotes(prompt);
   // Checked before the full read, whose task name it starts with. The second quote is not in any abstract, so Reader drops it.
   if (prompt.startsWith("TASK: PAPER_SUMMARY_ABSTRACT")) {
@@ -115,22 +179,6 @@ function scriptedAnswer(prompt: string): string {
     // Without a passage, a confirmed field, or a number in a note, the fake finds no finding.
     if (!quote && !/"fields"\s*:\s*\{"/.test(prompt) && !/"bodyMd"\s*:\s*"[^"]*\d/.test(prompt)) return "NO_FINDING";
     return key ? `The assigned evidence describes follow-up [@${key}].` : "The assigned evidence was insufficient.";
-  }
-  if (prompt.startsWith("TASK: PROJECT_SYNTHESIS")) {
-    // One agreement Reader can check, citing the first two papers' design, and statements it must drop.
-    const [first, second] = [...new Set([...prompt.matchAll(/"paperId":"([0-9A-Z]{26})"/g)].map((match) => match[1]))];
-    const design = (paperId: string) => ({ paperId, field: "studyDesign" });
-    return JSON.stringify({
-      overview: "The papers share a design.",
-      agree: [
-        { text: "Both papers used a retrospective cohort design.", cites: [design(first), design(second)] },
-        { text: "Both enrolled 987654 adults.", cites: [design(first), design(second)] },
-        { text: "Both were cohort studies.", cites: [design(first), design("01ARZ3NDEKTSV4RRFFQ69G5FAV")] },
-        { text: "The design was retrospective.", cites: [design(first)] },
-        { text: "Every paper is relevant.", cites: [] },
-      ],
-      differ: [{ text: "One paper was larger.", reason: "", cites: [design(second)] }],
-    });
   }
   if (prompt.startsWith("TASK: READ_CITATIONS")) {
     // Author block, title, journal, year: the title is the second sentence of each citation.

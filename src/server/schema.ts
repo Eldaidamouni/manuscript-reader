@@ -5,7 +5,7 @@ import type { AiIssue, AskInput } from '../shared/ai'
 import type { LiteratureContext, LiteratureSearch, LiteratureSummary, PubMedRecord } from '../shared/literature'
 import type { DraftIssue, ManuscriptCheckKind, ManuscriptReason, Project } from '../shared/projects'
 import type { HighlightInput } from '../shared/spike'
-import type { StoredSynthesis } from '../shared/synthesis'
+import type { StoredReview } from '../shared/review'
 import type { AiPolicy, Bookmark, OpenAccess, LibraryHighlightInput, MarkStyle, Note, ReadStatus } from '../shared/library'
 
 export const spikeHighlights = sqliteTable(
@@ -294,19 +294,19 @@ export const projectAnswers = sqliteTable('project_answers', {
 }, (table) => [index('project_answers_project_idx').on(table.projectId, table.createdAt)])
 
 /** The latest comparison across a project's papers. One per project; a new comparison replaces it. */
-export const projectSyntheses = sqliteTable('project_syntheses', {
+// A project's literature review (M78). Before the first review the row holds only the question.
+export const projectReviews = sqliteTable('project_reviews', {
   id: text().primaryKey().notNull(),
   projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
-  // The hash of the table's values when the comparison was made, so the page can say when the table has changed.
-  inputHash: text('input_hash').notNull(),
-  paperIds: text('paper_ids', { mode: 'json' }).$type<string[]>().notNull(),
-  content: text({ mode: 'json' }).$type<StoredSynthesis>().notNull(),
-  // Statements the reader removed.
-  removed: text({ mode: 'json' }).$type<string[]>().notNull().default([]),
-  provider: text().notNull(),
-  model: text().notNull(),
+  question: text().notNull().default(''),
+  // The hash of the table's values when the review was written, so the page can say when the table has changed.
+  inputHash: text('input_hash'),
+  paperIds: text('paper_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
+  content: text({ mode: 'json' }).$type<StoredReview>(),
+  provider: text(),
+  model: text(),
   ...timestamps(),
-}, (table) => [unique('project_syntheses_project_unique').on(table.projectId)])
+}, (table) => [unique('project_reviews_project_unique').on(table.projectId)])
 
 export { paperSummaries } from './summary-schema'
 

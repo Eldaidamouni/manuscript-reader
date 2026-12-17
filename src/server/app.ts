@@ -30,9 +30,9 @@ import { registerProjectReferenceRoutes } from './project-references'
 import { registerStrongerEvidenceRoutes } from './stronger-evidence'
 import { ReaderError } from './reader-error'
 import { registerReferenceRoutes, type ReferencesOptions } from './reference-api'
+import { registerReviewRoutes } from './review'
 import { spikeHighlights } from './schema'
 import { registerSummaryRoutes } from './summary-api'
-import { registerSynthesisRoutes } from './synthesis'
 import { registerTrashRoutes } from './trash-api'
 import { createStorageService, registerStorageRoutes, type StorageOptions } from './storage-api'
 import { registerWordPreviewRoutes, type WordPreviewOptions } from './word-preview-api'
@@ -122,7 +122,7 @@ export function createApp(db: ReaderAppDatabase, dataDirectory = readerDataDirec
   registerManuscriptPlanRoutes(app, db, options)
   registerSummaryRoutes(app, db, options)
   registerEvidenceRoutes(app, db, options)
-  registerSynthesisRoutes(app, db, options)
+  registerReviewRoutes(app, db, options)
   registerProjectArticleRoutes(app, db, dataDirectory, options)
   registerStrongerEvidenceRoutes(app, db, options)
   registerProjectExportRoutes(app, db, dataDirectory, options)

@@ -13,6 +13,7 @@ import { OwnTextSwitch } from "./OwnTextConsent";
 import { deleteProject } from "./paperActions";
 import ProjectAsk from "./ProjectAsk";
 import ProjectPapers from "./ProjectPapers";
+import ProjectReview from "./ProjectReview";
 import ProjectWrite, { flushManuscript, openChecks } from "./ProjectWrite";
 import "./projects.css";
 
@@ -167,7 +168,7 @@ function ExportDialog({ project, close }: { project: ProjectDetails; close: () =
   );
 }
 
-const tabs = { papers: "Papers", evidence: "Evidence table", write: "Write", ask: "Ask AI" };
+const tabs = { papers: "Papers", evidence: "Evidence table", review: "Review", write: "Write", ask: "Ask AI" };
 type Tab = keyof typeof tabs;
 
 function ProjectWorkspace({ project, projectKey, requestedTab }: { project: ProjectDetails; projectKey: string[]; requestedTab: string | null }) {
@@ -202,6 +203,7 @@ function ProjectWorkspace({ project, projectKey, requestedTab }: { project: Proj
       </nav>
       {tab === "papers" && <ProjectPapers project={project} onSave={setProject} />}
       {tab === "evidence" && <EvidenceTable projectId={project.id} />}
+      {tab === "review" && <ProjectReview project={project} />}
       {tab === "write" && <ProjectWrite project={project} onSave={setProject} />}
       {tab === "ask" && <ProjectAsk project={project} />}
       {dialog === "export" && (
