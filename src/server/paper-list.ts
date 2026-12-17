@@ -37,8 +37,12 @@ export type EntryMatch = {
 /** The owner chooses among at most this many papers for one entry. */
 export const maxChoices = 5
 
+/** Without accents: "Almén" is cited as "Almen" (M73). */
+const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '')
+/** Letters and digits only, so spacing a PDF added or dropped does not matter ("fi ltration", "BP sys / BP dia"). */
+const letters = (text: string) => fold(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 // Short words are left out, but numbers stay: "part 1" and "part 2" are different papers.
-const words = (text: string) => new Set(normalizeTitle(text).split(' ').filter((word) => word.length > 2 || /^\d+$/.test(word)))
+const words = (text: string) => new Set(normalizeTitle(fold(text)).split(' ').filter((word) => word.length > 2 || /^\d+$/.test(word)))
 const share = (part: Set<string>, whole: Set<string>) => part.size ? [...part].filter((word) => whole.has(word)).length / part.size : 0
 
 /** The record's title is the one read: nearly all words shared, and neither title much longer than the other. */
@@ -53,10 +57,16 @@ function titlesAgree(left: string, right: string) {
  * taken only with a first author to confirm it (M70).
  */
 function sameOrStart(record: string, cited: string, author: boolean) {
-  const full = normalizeTitle(record)
-  const start = normalizeTitle(cited)
-  return !!start && (full === start || (author && full.startsWith(start + ' ')))
+  const full = normalizeTitle(fold(record))
+  const start = normalizeTitle(fold(cited))
+  if (!start) return false
+  if (full === start || (author && full.startsWith(start + ' '))) return true
+  // Letter by letter, for spacing a PDF changed (M73): the whole title only, since a start must end at a word.
+  return letters(record) === letters(cited)
 }
+
+/** A group listed as an author: it cannot contradict a cited person, nor be compared word for word (M73). */
+const isGroup = (name: string) => /consortium|collaborat|\bgroup\b|investigators|committee|trialist|society|working|network|\bstudy\b/i.test(name)
 
 const journalWords = (journal: string) => normalizeTitle(journal).split(' ').filter((word) => word && !['the', 'of', 'and', 'in', 'for', 'on'].includes(word))
 
@@ -83,14 +93,23 @@ export function journalsAgree(cited: string, journal: string) {
 function agrees(record: ReferenceMetadata, read: CitationReading & { title: string }) {
   if (!titlesAgree(record.title, read.title) && !sameOrStart(record.title, read.title, !!read.firstAuthor?.trim())) return false
   const journals = [record.journal, record.journalAbbrev].filter((journal): journal is string => !!journal?.trim())
-  if (read.journal?.trim() && journals.length && !journals.some((journal) => journalsAgree(read.journal!, journal))) return false
+  // A journal name the PDF broke ("Clin Bio- chem") is read rejoined too (M73).
+  const citedJournal = read.journal?.trim()
+  if (citedJournal && journals.length && !journals.some((journal) => journalsAgree(citedJournal, journal) || journalsAgree(joinBreaks(citedJournal), journal))) return false
   if (read.year && record.year && Math.abs(record.year - read.year) > 1) return false
-  // Family names can be two letters ("Hu", "Li"), so names keep their short words.
-  const names = (name: string) => new Set(normalizeTitle(name).split(' ').filter((word) => word.length > 1))
-  const author = read.firstAuthor && names(read.firstAuthor)
-  const first = record.authors[0]
-  // A record without authors (a correction, a notice) cannot confirm a cited first author.
-  if (author && author.size && (!first || share(author, names(first)) < 1)) return false
+  // Family names can be two letters ("Hu", "Li"), so names keep their short words; accents are ignored.
+  const names = (name: string) => new Set(normalizeTitle(fold(name)).split(' ').filter((word) => word.length > 1))
+  const cited = read.firstAuthor?.trim()
+  const author = cited && !isGroup(cited) ? names(cited) : null
+  // A record without authors (a correction, a notice) cannot confirm a cited first author. A group listed first
+  // cannot contradict one; the cited person is then looked for among the next authors too.
+  if (author?.size) {
+    const first = record.authors[0]
+    if (!first) return false
+    const people = isGroup(first) ? record.authors.slice(0, 3) : [first]
+    if (!isGroup(first) && share(author, names(first)) < 1) return false
+    if (isGroup(first) && record.authors.length > 1 && !people.some((name) => share(author, names(name)) === 1)) return false
+  }
   return true
 }
 
@@ -105,6 +124,11 @@ function citedYear(records: ReferenceMetadata[], year: number | null) {
  * ("Dapa- gli fl ozin"). Only used as a second try, since a real compound can also break at its hyphen.
  */
 export const joinBreaks = (text: string) => text.replace(/(\p{L})- (\p{Ll})/gu, '$1$2').replace(/(\p{Ll}) (ffi|ffl|ff|fi|fl) (\p{Ll})/gu, '$1$2$3')
+/** As joinBreaks, with a split ligature joined to the word after it only: "renal fi ltration" (M73). */
+const joinNext = (text: string) => text.replace(/(\p{L})- (\p{Ll})/gu, '$1$2').replace(/ (ffi|ffl|ff|fi|fl) (\p{Ll})/gu, ' $1$2')
+/** The title's longer plain words, for a last search when odd short tokens ("sys", "BP") keep PubMed from finding it. */
+const keyWords = (title: string) => title.split(/\s+/).map((token) => token.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
+  .filter((token) => token.length >= 5 && /^\p{L}+$/u.test(token)).join(' ')
 
 const key = (record: ReferenceMetadata) => record.pmid ? `pmid:${record.pmid}` : record.doi ? `doi:${record.doi.toLowerCase()}` : `title:${normalizeTitle(record.title)}`
 
@@ -138,17 +162,16 @@ export async function matchEntry(entry: string, reading: CitationReading | null,
   // A fragment of a citation ("cardiac surgery. Int J Mol Sci 18:1662.") has a short title and no author to confirm it (M72).
   if (!reading.firstAuthor?.trim() && words(title).size < 6) return none
   // The title as written, then with the words a PDF broke at a line end or a ligature rejoined (M72).
-  const titles = [...new Set([title, joinBreaks(title)])]
+  const titles = [...new Set([title, joinBreaks(title), joinNext(title)])]
+  // Every search is checked against every form of the title, so a paper found by any of them is judged the same way.
+  const fits = (record: ReferenceMetadata) => titles.some((each) => agrees(record, { ...reading, title: each }))
+  const searches = [...new Set([...titles, keyWords(joinNext(title))])].filter(Boolean)
   let candidates: ReferenceMetadata[] = []
-  for (const each of titles) {
-    const read = { ...reading, title: each }
-    candidates = citedYear(unique((await lookups.searchTitle(each)).filter((record) => agrees(record, read))), read.year)
+  for (const each of searches) {
+    candidates = citedYear(unique((await lookups.searchTitle(each)).filter(fits)), reading.year)
     if (candidates.length) break
   }
-  if (!candidates.length) {
-    const fits = (record: ReferenceMetadata) => titles.some((each) => agrees(record, { ...reading, title: each }))
-    candidates = citedYear(unique((await lookups.searchCitation(joinBreaks(entry))).filter(fits)), reading.year)
-  }
+  if (!candidates.length) candidates = citedYear(unique((await lookups.searchCitation(joinBreaks(entry))).filter(fits)), reading.year)
   if (!candidates.length) return none
   return {
     status: candidates.length === 1 ? 'title' : 'several', how: 'title',

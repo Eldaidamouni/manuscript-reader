@@ -167,6 +167,34 @@ describe("finding the exact paper for each entry (M68)", () => {
       reading({ title: "Global, regional, and national burden of heart disease, 1990-2017: a systematic analysis", year: 2020 }), lookups([long]).found)).toMatchObject({ status: "title" });
   });
 
+  it("ignores accents in names, and a group listed as first author does not contradict a cited person (M73)", async () => {
+    const accented = record({ title: "Narrow valve syndrome is associated with increased levels of heart-promoting proteins", authors: ["Markus Sällman Almén"], year: 2019, pmid: "11" });
+    expect(await matchEntry("Almen M, et al. Narrow valve syndrome is associated with increased levels of heart-promoting proteins. Heart Rep. 2019.",
+      reading({ title: "Narrow valve syndrome is associated with increased levels of heart-promoting proteins", firstAuthor: "Almen", year: 2019 }), lookups([accented]).found)).toMatchObject({ status: "title" });
+    const consortium = record({ title: "Association of blood pressure and heart rate with mortality in general population cohorts: a collaborative meta-analysis", authors: ["Heart Prognosis Consortium", "Kunihiro Zed"], year: 2010, pmid: "12" });
+    expect(await matchEntry("Zed K, et al. Association of blood pressure and heart rate with mortality in general population cohorts: a collaborative meta-analysis. Lancet. 2010.",
+      reading({ title: "Association of blood pressure and heart rate with mortality in general population cohorts: a collaborative meta-analysis", firstAuthor: "Zed", year: 2010 }), lookups([consortium]).found)).toMatchObject({ status: "title" });
+    const group = record({ title: "Efficacy and safety of lowering therapy among men and women: meta-analysis of individual data", authors: ["Blood Pressure Trialists' (BPT) Collaboration"], year: 2015, pmid: "13" });
+    expect(await matchEntry("Blood Pressure Trialist’s Collaborators, Yi B, et al. Efficacy and safety of lowering therapy among men and women: meta-analysis of individual data. Lancet. 2015.",
+      reading({ title: "Efficacy and safety of lowering therapy among men and women: meta-analysis of individual data", firstAuthor: "Blood Pressure Trialist’s Collaborators", year: 2015 }), lookups([group]).found)).toMatchObject({ status: "title" });
+    // Another person as first author still refuses the paper.
+    expect(await matchEntry("Zed K, et al. Narrow valve syndrome is associated with increased levels of heart-promoting proteins. Heart Rep. 2019.",
+      reading({ title: "Narrow valve syndrome is associated with increased levels of heart-promoting proteins", firstAuthor: "Zed", year: 2019 }), lookups([accented]).found)).toMatchObject({ status: "not_found" });
+  });
+
+  it("reads a journal name the PDF broke, and compares titles letter by letter so spacing does not matter (M73)", async () => {
+    const lab = record({ title: "Validating laboratory results in a national observational cohort study without field centers", authors: ["Sarah R Yi"], journal: "Clinical biochemistry", year: 2014, pmid: "14" });
+    expect(await matchEntry("Yi SR, et al. Validating laboratory results in a national obser- vational cohort study without field centers. Clin Bio- chem. 2014.",
+      reading({ title: "Validating laboratory results in a national obser- vational cohort study without field centers", firstAuthor: "Yi", year: 2014, journal: "Clin Bio- chem" }), lookups([lab]).found)).toMatchObject({ status: "title" });
+    const ratio = record({ title: "Impaired selective valve filtration captured by eBPsys/eBPdia ratio is associated with mortality in a population based cohort of older women", authors: ["Linnea Zed"], journal: "Scientific reports", year: 2022, pmid: "15" });
+    const asked: string[] = [];
+    const found: ListLookups = { ...lookups([]).found, async searchTitle(title) { asked.push(title); return /fi ltration|ebp sys|ebpsys/i.test(title) ? [] : [ratio]; } };
+    expect(await matchEntry("Zed L, et al. Impaired selective valve fi ltration captured by eBP sys / eBP dia ratio is associated with mortality in a population based cohort of older women. Sci Rep. 2022.",
+      reading({ title: "Impaired selective valve fi ltration captured by eBP sys / eBP dia ratio is associated with mortality in a population based cohort of older women", firstAuthor: "Zed", year: 2022, journal: "Sci Rep" }), found)).toMatchObject({ status: "title", candidates: [ratio] });
+    // The last search keeps the title's longer words only.
+    expect(asked.at(-1)).toBe("Impaired selective valve filtration captured ratio associated mortality population based cohort older women");
+  });
+
   it("asks the owner to choose when two papers fit, and tries Crossref when PubMed has none", async () => {
     const entry = "Zed A. A randomized trial of a new drug for hypertension in older adults. 2020.";
     const read = reading({ title: "A randomized trial of a new drug for hypertension in older adults", firstAuthor: "Zed", year: 2020 });
