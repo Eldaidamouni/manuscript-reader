@@ -18,7 +18,33 @@ export interface ReviewSource {
 
 /** Designs that can support a causal reading. Anything else, or no design, is observational. */
 const causalDesign = /mendelian|randomi[sz]|\btrials?\b|\bRCTs?\b/iu
-const causalWords = /\b(?:caus(?:e|es|ed|ing|al|ally|ation)|leads? to|led to|results? in|resulted in|prevent(?:s|ed|ing)?|protects? against|protected against|drives?|drove|driven by|is responsible for|are responsible for)\b/iu
+/**
+ * A causal claim: a verb of causing (its base form only after a modal or "to", so "the result in" or "establish cause" is not
+ * one), or causal(ly) naming a role or effect. Nouns of method and measure ("all-cause", "reverse causation") are not claims.
+ */
+const causalClaim = new RegExp([
+  String.raw`\b(?:may|might|can|could|would|will|to|does|do|did|shall|should|must)\s+(?:cause|lead\s+to|result\s+in|prevent|protect\s+against|drive)\b`,
+  String.raw`\b(?:causes|caused|causing)\b(?!\s+of\s+death)`,
+  String.raw`\b(?:leads\s+to|led\s+to|results\s+in|resulted\s+in|prevents|prevented|preventing|protects\s+against|protected\s+against|drives|drove|driven\s+by|(?:is|are|was|were)\s+responsible\s+for)\b`,
+  String.raw`\bcausal(?:ly)?\s+(?:role|effect|effects|relationship|relation|link|factor|associat\w*|contribut\w*|determinant)\b`,
+].join('|'), 'giu')
+/** Words in the same clause as a claim, before or after it, that deny or doubt it. */
+const doubt = /\b(?:not|no|nor|never|little|cannot|can't|without|neither|whether|if|rather\s+than|unable|unclear|uncertain|unproven|possible|insufficient|needed|before|against)\b/iu
+const measureNouns = /\ball[-‐‑\s]cause\b|\bcause[-‐‑\s]specific\b|\bcauses?\s+of\s+death\b/giu
+
+/** True when the text makes a causal claim that no word in its clause denies or doubts. */
+function claimsCause(text: string): boolean {
+  const plain = text.replace(token, '').replace(measureNouns, ' ')
+  const marks = [',', ';', ':', '(', ')', '—', '–', '. ']
+  for (const match of plain.matchAll(causalClaim)) {
+    const before = plain.slice(0, match.index)
+    const after = plain.slice(match.index + match[0].length)
+    const ends = marks.map((mark) => after.indexOf(mark)).filter((index) => index >= 0)
+    const clause = before.slice(Math.max(...marks.map((mark) => before.lastIndexOf(mark))) + 1) + ' ' + after.slice(0, ends.length ? Math.min(...ends) : undefined)
+    if (!doubt.test(clause)) return true
+  }
+  return false
+}
 
 export function reviewSource({ paperId, design, pages, abstract, values }: {
   paperId: string; design: string | null; pages: EvidencePage[]; abstract: string | null; values: string[]
@@ -111,7 +137,7 @@ export function verifyReviewSentence(reply: ReviewReplySentence, sources: Map<st
       }
     }
   }
-  if (cited.length && cited.every(({ observational }) => observational) && causalWords.test(text.replace(token, ''))) {
+  if (cited.length && cited.every(({ observational }) => observational) && claimsCause(text)) {
     add({ code: 'causal-wording', message: 'Causal wording for observational studies. Say “associated with”.' })
   }
   return { id: ulid(), text, cites, issues, concerns: [] }

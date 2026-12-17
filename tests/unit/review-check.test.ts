@@ -70,6 +70,39 @@ describe("M78 Reader's checks of a review sentence", () => {
       .toEqual([]);
   });
 
+  it("flags a causal claim, not the words of cause in a measure, a method or a denial (M81)", () => {
+    // From a real review of cohort studies (words made neutral): every one of these was flagged before M81.
+    const cohort = { paper: "p01", quotes: ["Each SD higher troponin was associated with heart failure"] };
+    const fine = [
+      "Very high troponin was associated with higher all-cause mortality and a higher all-cause hazard.",
+      "Cause-specific and causes of death analyses agreed.",
+      "All of these analyses show association or prediction only, not causation.",
+      "The registry argues against but does not eliminate reverse causation.",
+      "The association should not be read as causal.",
+      "Its relation with all-cause mortality was U-shaped, which is an observational finding that cannot establish cause.",
+      "It shows association and prediction, not that troponin causes outcomes.",
+      "This is best read as prediction, rather than as evidence that lowering troponin would prevent events.",
+      "Replication would be needed before drawing a causal conclusion.",
+      "Genetic evidence, which bears on causation, lies outside these cohorts.",
+      "The design says little about causal effects.",
+      "This fits the genetic result in only a weak, indirect way.",
+      "It remains unclear whether troponin is causal at extreme values.",
+      "So the authors judged a causal role possible but uncertain.",
+      "Genetic evidence concerns concentration, so a causal role for troponin function is not excluded.",
+    ];
+    for (const text of fine) expect(codes(check(`${text.slice(0, -1)} [@p01].`, [cohort])), text).toEqual([]);
+    const claims = [
+      "Troponin causes heart failure.",
+      "Higher troponin leads to heart failure.",
+      "Lowering troponin would prevent events.",
+      "Troponin protects against death.",
+      "Troponin has a causal role in heart failure.",
+      "Troponin was causally associated with heart failure.",
+      "Each rise in troponin resulted in more admissions.",
+    ];
+    for (const text of claims) expect(codes(check(`${text.slice(0, -1)} [@p01].`, [cohort])), text).toEqual(["causal-wording"]);
+  });
+
   it("finds a quote across a line break and in the abstract", () => {
     const sentence = check("Troponin was associated with heart failure [@p01], and peptides were measured in 2,100 patients [@p02].", [
       { paper: "p01", quotes: ["associated with heart failure (HR 1.32"] },
