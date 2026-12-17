@@ -9,6 +9,7 @@ import { aiMessages, aiOperations, aiThreads, papers } from './schema'
 const featureLabels: Record<string, string> = {
   ask: 'Ask about a paper',
   paper_summary: 'Paper summaries',
+  paper_quotes: 'Finding missing quotes',
   'pubmed-query': 'PubMed query suggestions',
   'pubmed-abstract-summary': 'Abstract summaries',
   'manuscript-paragraph': 'Draft paragraphs',

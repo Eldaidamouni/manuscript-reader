@@ -7,6 +7,7 @@
   "tasks": {
     "paper_summary": { "maxOutputTokens": 8000, "effort": "low", "expectedOutputTokens": 5000 },
     "paper_summary_abstract": { "maxOutputTokens": 4000, "effort": "low", "expectedOutputTokens": 2000 },
+    "paper_quotes": { "maxOutputTokens": 4000, "effort": "low", "expectedOutputTokens": 800 },
     "project_synthesis": { "maxOutputTokens": 6000, "effort": "low", "expectedOutputTokens": 2000 }
   },
   "models": [

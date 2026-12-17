@@ -223,6 +223,11 @@
   color: var(--amber);
 }
 
+/* Quotes checked (M76): Reader found every number in a quote, so it is calmer than a note, but not yet confirmed. */
+.evidence-cell[data-state="not confirmed"][data-checked] small {
+  color: var(--muted);
+}
+
 .evidence-cell-title {
   margin: 0 0 0.75rem;
   color: var(--muted);
@@ -555,4 +560,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* Confirm checked values (M76): the values to confirm, one per line, scrolling when there are many. */
+.evidence-confirm-list {
+  max-height: 40dvh;
+  margin: 0;
+  padding-left: 1.1rem;
+  overflow: auto;
+  font-size: 0.875rem;
+}
+
+.evidence-confirm-list li + li {
+  margin-top: 0.35rem;
 }

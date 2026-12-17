@@ -119,11 +119,12 @@ it("asks for every value that is not checked or removed, including what the pape
     expect(fields.comparator).toMatchObject({ text: "Lowest tertile", status: "dismissed" });
     expect(fields.exposure).toMatchObject({ text: "NT-proBNP" });
 
-    // The table shows the short form, and prices a read at the larger output.
+    // The table shows the short form, and prices a read at the larger output, with a follow-up for missed quotes (M76):
+    // about a quarter of the text again, and its reply.
     const [row] = evidenceRowSchema.array().parse(await (await call("GET", `/api/evidence?projectId=${projectId}`)).json());
     expect(row.cells.sampleSize).toMatchObject({ text: "924 patients", brief: "924" });
     const provider = { name: "anthropic", model: "claude-opus-5-5", baseUrl: new URL("https://api.anthropic.com") };
-    expect(row.costMicros).toBe(costMicros(provider, Math.ceil(printed.length / 2.1) + 1000, 5000));
+    expect(row.costMicros).toBe(costMicros(provider, Math.ceil(printed.length / 2.1) + 1000 + Math.ceil(printed.length / 4 / 2.1) + 1000, 5000 + 800));
 
     // The fill no longer takes a list of columns: every read is a full read.
     expect((await call("POST", "/api/evidence/fill", { projectId, paperIds: [id], fields: ["studyDesign"] })).status).toBe(400);

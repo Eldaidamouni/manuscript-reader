@@ -23,6 +23,60 @@ export function statedNumbers(text: string) {
   return numbers.sort((a, b) => a.start - b.start);
 }
 
+/**
+ * A pattern for a name as the paper may print it: the same letters and digits, in order, as whole words, with a hyphen,
+ * space or bracket allowed between letters and digits. "IL-6" matches "IL 6" and "il-6", never "until 6" (M76).
+ */
+function namePattern(name: string) {
+  const parts = name.toLowerCase().replace(/²/gu, "2").match(/\p{L}+|\d+(?:\.\d+)?/gu) ?? [];
+  const escaped = parts.map((part) => part.replace(/\./gu, "\\."));
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped.join("[\\s\\-‐‑–()/]{0,3}")}(?![\\p{L}\\p{N}]|\\.\\d)`, "u");
+}
+const printedText = (texts: string[]) => texts.join("\n").toLowerCase().replace(/²/gu, "2");
+
+/**
+ * Names that carry a number, which is part of the name rather than a figure to quote (M76). Each gives the forms the
+ * paper may print it in.
+ */
+const names: { pattern: RegExp; forms: (match: RegExpExecArray) => string[] }[] = [
+  // A word joined to its number: "IL-6", "COVID-19", "m2".
+  { pattern: /(?<![\p{L}\p{N}.])\p{L}[\p{L}\p{N}]*[-‐‑]?\d+(?![\p{N}]|[.,]\d)/gu, forms: ([name]) => [name] },
+  // An area unit after a slash or "per": "/1.73 m2", "per 1.73 m²".
+  { pattern: /(?<=\/\s?|\bper\s)\d+(?:\.\d+)?\s?m[2²](?![\p{L}\p{N}])/giu, forms: ([name]) => [name] },
+  // A numbered visit, wave, exam, cycle or round.
+  { pattern: /\b(?:visits?|waves?|exams?|examinations?|cycles?|rounds?)\s\d+\b(?!\.\d)/giu, forms: ([name]) => [name] },
+  // An acronym with a year, printed either way round: "ABC-DEF 2021", "2021 ABC-DEF".
+  {
+    pattern: /\b(\p{Lu}[\p{Lu}\p{N}-]*\p{Lu})\s\(?((?:19|20)\d\d)\)?(?![\p{N}])/gu,
+    forms: ([, acronym, year]) => [`${acronym} ${year}`, `${year} ${acronym}`],
+  },
+  {
+    pattern: /(?<![\p{N}.])((?:19|20)\d\d)\s(\p{Lu}[\p{Lu}\p{N}-]*\p{Lu})\b/gu,
+    forms: ([, year, acronym]) => [`${acronym} ${year}`, `${year} ${acronym}`],
+  },
+];
+
+/**
+ * The numbers a value states only inside names that the source also prints, such as "IL-6" or "visit 3". They are not
+ * figures, so they need no quote. A number the value also states anywhere else is not among them, and neither is a
+ * number in a name the source does not print.
+ */
+export function namedNumbers(value: string, texts: string[]) {
+  const source = printedText(texts);
+  const spans: { start: number; end: number }[] = [];
+  for (const { pattern, forms } of names) {
+    for (const match of value.matchAll(pattern)) {
+      if (forms(match).some((form) => namePattern(form).test(source))) spans.push({ start: match.index, end: match.index + match[0].length });
+    }
+  }
+  const inside = new Map<string, boolean>();
+  for (const { value: number, start, end } of statedNumbers(value)) {
+    const named = spans.some((span) => start >= span.start && end <= span.end);
+    inside.set(number, (inside.get(number) ?? true) && named);
+  }
+  return new Set([...inside].filter(([, named]) => named).map(([number]) => number));
+}
+
 export interface NumberSource { texts: string[]; numbers: Set<number> }
 export const numberSource = (texts: string[]): NumberSource => ({
   texts, numbers: new Set(texts.flatMap((text) => [...sourceNumbers(text), ...sourceNumbers(ungrouped(text))]).map(Number)),

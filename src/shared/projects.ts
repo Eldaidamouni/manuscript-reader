@@ -34,7 +34,7 @@ export const summaryFieldSchema = z.object({
   status: z.enum(["empty", "ai_suggested", "confirmed", "dismissed"]),
   pageNumber: z.number().int().positive().nullable(),
   /** Passages found on the cited pages. Only the server writes them. */
-  evidence: z.array(summaryEvidenceSchema).max(10).optional(),
+  evidence: z.array(summaryEvidenceSchema).max(20).optional(),
   /** What to check before confirming a suggestion. */
   warning: z.string().max(1_000).optional(),
   /** A removed value that the reader had checked, so Restore gives it back checked. Only the server writes it. */
@@ -94,6 +94,13 @@ export function numberPointers(warning: string | undefined) {
     return { numbers: match[1].split(/, | and /u), pageNumber: Number(match[3]), start, end: start + match[2].length };
   });
 }
+
+/**
+ * Claude's value read from the PDF, with quotes that Reader found on their pages and that hold every number it states (M76).
+ * The quotes are checked; whether Claude read them right is still the reader's to confirm.
+ */
+export const quotesChecked = (field: z.infer<typeof summaryFieldSchema> | undefined) =>
+  field?.status === "ai_suggested" && !field.warning && field.source !== "abstract" && !!field.evidence?.length;
 
 /** A short label for the table, so a number that is missing stands out from a quote that is incomplete. */
 export function suggestionLabel(warning: string | undefined) {

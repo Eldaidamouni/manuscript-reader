@@ -69,7 +69,19 @@ function manuscriptPlan(prompt: string) {
   return "Here is the plan:\n```json\n" + JSON.stringify({ items }) + "\n```";
 }
 
+/** Claude finishing its quotes (M76): for each number, the first sentence on the pages sent that states it. */
+function paperQuotes(prompt: string) {
+  const values = JSON.parse(/^Values: (.*)$/m.exec(prompt)?.[1] ?? "[]") as { key: string; numbers: string[] }[];
+  const sentences = [...prompt.slice(prompt.indexOf("Pages:\n")).matchAll(/\[p\.(\d+)\]\n([\s\S]*?)(?=\n\n\[p\.|$)/g)]
+    .flatMap(([, page, text]) => text.split(/(?<=\.)\s+/u).map((sentence) => ({ pageNumber: Number(page), sentence: sentence.trim() })));
+  return JSON.stringify({ quotes: values.flatMap(({ key, numbers }) => numbers.flatMap((number) => {
+    const found = sentences.find(({ sentence }) => sourceNumbers(sentence).map(Number).includes(Number(number)));
+    return found ? [{ key, number, quote: found.sentence, pageNumber: found.pageNumber }] : [];
+  })) });
+}
+
 function scriptedAnswer(prompt: string): string {
+  if (prompt.startsWith("TASK: PAPER_QUOTES\n")) return paperQuotes(prompt);
   // Checked before the full read, whose task name it starts with. The second quote is not in any abstract, so Reader drops it.
   if (prompt.startsWith("TASK: PAPER_SUMMARY_ABSTRACT")) {
     return JSON.stringify({ fields: { studyDesign: {

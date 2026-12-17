@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { validator } from 'hono/validator'
 
 import {
-  defaultEvidenceKeys, evidenceCoverageSchema, evidenceFillSchema, evidenceKeys, evidenceRemoveSchema, evidenceRowSchema, evidenceSortSchema,
+  defaultEvidenceKeys, evidenceCoverageSchema, evidenceFillSchema, evidenceKeys, evidenceQuotesSchema, evidenceRemoveSchema, evidenceRowSchema, evidenceSortSchema,
   leftOutInputSchema, leftOutPaperSchema,
   type EvidenceProgress, type EvidenceRow, type EvidenceSort,
 } from '../shared/evidence'
@@ -21,7 +21,7 @@ import { findPaper } from './library-store'
 import { findProject, leftOutPapers, projectCounts, setLeftOut, tablePapers } from './project-store'
 import { ReaderError } from './reader-error'
 import { pages } from './schema'
-import { readsAbstract, summaryBlocked, suggestSummary } from './summary-api'
+import { checkedKeys, completeQuotes, quotesNeeded, readsAbstract, summaryBlocked, suggestSummary } from './summary-api'
 import { countSuggestions, dismissSuggestions, readAgain, readPaperSummary } from './summary-store'
 
 function readRows(db: ReaderDatabase, projectId: string, sort: EvidenceSort) {
@@ -44,6 +44,7 @@ function tableRows(
     .map(({ id, length }) => [id, length]))
   return rows.map(({ paper, study }) => {
     const { fields } = readPaperSummary(db, paper.id)
+    const checked = new Set(checkedKeys(db, paper.id, fields))
     const cells: EvidenceRow['cells'] = {}
     const removed: SummaryFieldKey[] = []
     const cleared: SummaryFieldKey[] = []
@@ -55,19 +56,22 @@ function tableRows(
       if (field.status === 'dismissed' && !showRemoved) continue
       cells[key] = {
         text: field.text, status: field.status, ...(field.warning ? { warning: field.warning } : {}), ...(field.brief ? { brief: field.brief } : {}),
-        ...(field.source ? { source: field.source } : {}),
+        ...(field.source ? { source: field.source } : {}), checked: checked.has(key),
       }
     }
     // A paper without searchable text is read from its abstract, priced at the abstract's length and its smaller reply.
     const fromAbstract = readsAbstract(paper)
     const characters = fromAbstract ? paper.abstract?.length ?? 0 : lengths.get(paper.id) ?? 0
     const { expectedOutputTokens } = claudeConfig.tasks[fromAbstract ? 'paper_summary_abstract' : 'paper_summary']
+    // A read of the PDF may end with one request for quotes Claude missed (M76). On the owner's papers it sent about a
+    // quarter of each paper's text, so the estimate allows that and its reply.
+    const followUp = fromAbstract ? { input: 0, output: 0 } : { input: Math.ceil(characters / 4 / 2.1) + 1000, output: claudeConfig.tasks.paper_quotes.expectedOutputTokens }
     return {
       paperId: paper.id, study, title: paper.title, journal: paper.journal, year: paper.year, doi: paper.doi, cells, fields, removed, cleared,
       projectCount: counts.get(paper.id) ?? 0,
       blocked: summaryBlocked(paper, provider) ?? unavailable,
       // Measured on real papers: about 2.1 characters per token. A read is priced at the configured output.
-      costMicros: provider ? costMicros(provider, Math.ceil(characters / 2.1) + 1000, expectedOutputTokens) : null,
+      costMicros: provider ? costMicros(provider, Math.ceil(characters / 2.1) + 1000 + followUp.input, expectedOutputTokens + followUp.output) : null,
       reading: reading(fields), readsAbstract: fromAbstract, hasFile: !!paper.fileSha256, freeCopyUrl: freeCopyUrl(paper), acceptedManuscript: !!paper.acceptedManuscript, aiPolicy: paper.aiPolicy,
     }
   })
@@ -92,12 +96,16 @@ const freeToRead = (paper: Paper) => !!(paper.openAccess?.free || paper.pmcid)
 
 /** Where to get the paper free, by the Papers tab's order: the free PDF, PubMed Central, then a free page. */
 
-function coverage(db: ReaderDatabase, projectId: string) {
+function coverage(db: ReaderDatabase, projectId: string, provider: LlmProvider | null) {
   const papers = tablePapers(db, projectId)
   const withText = papers.filter(({ fileSha256, hasTextLayer }) => fileSha256 && hasTextLayer)
   const withoutPdf = papers.filter(({ fileSha256 }) => !fileSha256)
   const readings = new Map(papers.map(({ id }) => [id, reading(readPaperSummary(db, id).fields)]))
   const read = new Set(papers.filter(({ id }) => readings.get(id)).map(({ id }) => id))
+  // Papers whose values lack quotes for their numbers, priced at the pages a follow-up sends (M76).
+  const needed = papers.filter((paper) => provider && !summaryBlocked(paper, provider)).map(({ id }) => ({ id, ...quotesNeeded(db, id) })).filter(({ values }) => values > 0)
+  const { expectedOutputTokens } = claudeConfig.tasks.paper_quotes
+  const quoteCosts = provider ? needed.map(({ characters }) => costMicros(provider, Math.ceil(characters / 2.1) + 1000, expectedOutputTokens)) : [null]
   return evidenceCoverageSchema.parse({
     total: papers.length,
     read: read.size,
@@ -112,11 +120,15 @@ function coverage(db: ReaderDatabase, projectId: string) {
       ...withText.filter(({ id }) => readings.get(id) !== 'pdf'),
       ...papers.filter((paper) => readsAbstract(paper) && !read.has(paper.id)),
     ].map(({ id }) => id),
+    quotes: {
+      values: needed.reduce((sum, { values }) => sum + values, 0), paperIds: needed.map(({ id }) => id),
+      costMicros: quoteCosts.includes(null) ? null : quoteCosts.reduce<number>((sum, cost) => sum + (cost ?? 0), 0),
+    },
   })
 }
 
 const jobId = 'evidence-table'
-const idle: EvidenceProgress = { projectId: null, running: false, total: 0, done: 0, current: null, failures: [], stopped: null }
+const idle: EvidenceProgress = { projectId: null, running: false, total: 0, done: 0, current: null, failures: [], stopped: null, kind: 'read' }
 
 function requireProject(db: ReaderDatabase, projectId: string | undefined) {
   if (!projectId) throw new ReaderError(400, 'Choose a project.')
@@ -196,17 +208,18 @@ export function registerEvidenceRoutes(
 
   app.get('/api/projects/:id/evidence/coverage', (context) => {
     const project = requireProject(db, context.req.param('id'))
-    return context.json(coverage(db, project.id))
+    return context.json(coverage(db, project.id, readProvider().provider))
   })
 
-  async function fill(paperIds: string[], signal: AbortSignal) {
+  /** Read each paper, or with "quotes", ask only for the quotes its values lack. One job runs at a time, whichever it is. */
+  async function fill(paperIds: string[], signal: AbortSignal, work = suggestSummary) {
     let failedInARow = 0
     for (const paperId of paperIds) {
       const paper = findPaper(db, paperId)
       progress = { ...progress, current: paper ? studyLabel(paper) : null }
       try {
         // A paper deleted since the list was made is skipped.
-        if (paper) await suggestSummary(db, getProvider, paperId, { signal })
+        if (paper) await work(db, getProvider, paperId, { signal })
         failedInARow = 0
       } catch (error) {
         if (signal.aborted) break
@@ -241,6 +254,25 @@ export function registerEvidenceRoutes(
     progress = { ...idle, projectId: project.id, running: true, total: unique.length }
     void startAnswer(jobId, (signal) => fill(unique, signal))
       .catch((error: Error) => { progress = { ...progress, stopped: 'Reader could not finish filling the table.' }; console.error(`Reader could not fill the evidence table (${error.name}).`) })
+      .finally(() => { progress = { ...progress, running: false, current: null } })
+    return context.json(progress, 202)
+  })
+
+  // Find missing quotes for values already read (M76): the same job as a fill, so it shows the same progress and stops the same way.
+  app.post('/api/projects/:id/evidence/quotes', bodyLimit({ maxSize: 64 * 1024 }), validator('json', (value, context) => {
+    const parsed = evidenceQuotesSchema.safeParse(value)
+    return parsed.success ? parsed.data : context.json({ error: 'Choose papers to find quotes for.' }, 400)
+  }), (context) => {
+    if (progress.running) throw new ReaderError(409, 'Reader is already filling the table.')
+    const project = requireProject(db, context.req.param('id'))
+    const unique = [...new Set(context.req.valid('json').paperIds)]
+    const inProject = new Set(tablePapers(db, project.id).map(({ id }) => id))
+    if (unique.some((id) => !inProject.has(id))) throw new ReaderError(400, 'Choose papers from this table.')
+    const { unavailable } = readProvider()
+    if (unavailable) throw new ReaderError(503, unavailable)
+    progress = { ...idle, projectId: project.id, running: true, total: unique.length, kind: 'quotes' }
+    void startAnswer(jobId, (signal) => fill(unique, signal, completeQuotes))
+      .catch((error: Error) => { progress = { ...progress, stopped: 'Reader could not finish finding quotes.' }; console.error(`Reader could not find quotes (${error.name}).`) })
       .finally(() => { progress = { ...progress, running: false, current: null } })
     return context.json(progress, 202)
   })

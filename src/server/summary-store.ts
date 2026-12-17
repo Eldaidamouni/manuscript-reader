@@ -1,7 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import { ulid } from "ulid";
 import {
-  summaryFieldLabels, summaryFieldsSchema,
+  quotesChecked, summaryFieldLabels, summaryFieldsSchema,
   type PaperSummary, type SummaryFieldKey, type SummaryFields,
 } from "../shared/projects";
 import type { ReaderDatabase } from "./database";
@@ -121,6 +121,50 @@ export function savePaperSummary(db: ReaderDatabase, paperId: string, pageCount:
       fields[key] = {
         text, status: "confirmed", pageNumber: field.pageNumber, ...(evidence?.length ? { evidence } : {}),
         ...(brief ? { brief } : {}), ...(saved?.source ? { source: saved.source } : {}),
+      };
+    }
+    return storeFields(tx, paperId, fields);
+  }, { behavior: "immediate" });
+}
+
+/**
+ * Add the quotes Claude found for a value's numbers, with the value's new note (M76). Only a value that is still Claude's
+ * unchecked suggestion, with the same text, changes: one the reader confirmed, edited or removed meanwhile stays as it is.
+ */
+export function addSummaryQuotes(
+  db: ReaderDatabase, paperId: string,
+  updates: Partial<Record<SummaryFieldKey, { text: string; evidence: NonNullable<SummaryField["evidence"]>; warning: string }>>,
+): PaperSummary {
+  return db.transaction((tx) => {
+    const current = readPaperSummary(tx, paperId);
+    const fields = { ...current.fields };
+    for (const key of summaryKeys) {
+      const update = updates[key];
+      const field = fields[key];
+      if (!update || field?.status !== "ai_suggested" || field.text !== update.text) continue;
+      const next: SummaryField = { ...field, evidence: update.evidence };
+      delete next.warning;
+      fields[key] = { ...next, ...(update.warning ? { warning: update.warning } : {}) };
+    }
+    return storeFields(tx, paperId, fields);
+  }, { behavior: "immediate" });
+}
+
+/**
+ * Confirm these of a paper's values whose quotes Reader checked (M76), as confirming each one would: the same text, page,
+ * quotes, short form and source. Values with a note, read from the abstract, or without quotes stay unchecked.
+ */
+export function confirmCheckedValues(db: ReaderDatabase, paperId: string, keys: SummaryFieldKey[]): PaperSummary {
+  return db.transaction((tx) => {
+    const current = readPaperSummary(tx, paperId);
+    const fields = { ...current.fields };
+    for (const key of keys) {
+      const field = fields[key];
+      // A value changed since the keys were chosen is left for the reader.
+      if (!field || !quotesChecked(field)) continue;
+      fields[key] = {
+        text: field.text, status: "confirmed", pageNumber: field.pageNumber, evidence: field.evidence,
+        ...(field.brief ? { brief: field.brief } : {}), ...(field.source ? { source: field.source } : {}),
       };
     }
     return storeFields(tx, paperId, fields);

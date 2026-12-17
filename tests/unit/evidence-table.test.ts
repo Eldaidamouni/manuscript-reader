@@ -193,6 +193,7 @@ it('counts what Claude has read in a project, and what it could read', () => wit
   expect(coverage).toEqual({
     total: 10, read: 3, withText: 5, scanned: 1, withoutPdf: 4, withAbstract: 1, freeCopy: 2,
     toRead: expect.arrayContaining([typedByHand, unread, abstractOnly]),
+    quotes: { values: 0, paperIds: [], costMicros: 0 },
   })
   // A paper without a PDF is read from its abstract.
   expect(coverage.toRead).toHaveLength(3)

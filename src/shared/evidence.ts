@@ -44,6 +44,8 @@ export const evidenceRowSchema = z.object({
     brief: z.string().optional(),
     /** "abstract" when Claude read the value from the abstract only. */
     source: z.enum(["pdf", "abstract"]).optional(),
+    /** Claude's value from the PDF whose quotes Reader found and which hold every number in it (M76). Not yet confirmed. */
+    checked: z.boolean().optional(),
   })),
   /** Fields whose value was removed. Show removed counts them all. */
   removed: z.array(fieldKeySchema),
@@ -85,6 +87,8 @@ export const evidenceProgressSchema = z.object({
   failures: z.array(z.object({ paperId: z.string(), study: z.string(), error: z.string() })),
   /** Why filling ended before every paper was read. */
   stopped: z.string().nullable(),
+  /** A fill reads papers; "quotes" asks Claude only for quotes its values lack (M76). */
+  kind: z.enum(["read", "quotes"]).default("read"),
 });
 export type EvidenceProgress = z.infer<typeof evidenceProgressSchema>;
 
@@ -104,10 +108,15 @@ export const evidenceCoverageSchema = z.object({
   freeCopy: z.number().int(),
   /** Papers with searchable text that Claude has not read yet. */
   toRead: z.array(z.ulid()),
+  /** Claude's values that state numbers the paper prints but their quotes do not hold, and their papers (M76). */
+  quotes: z.object({ values: z.number().int(), paperIds: z.array(z.ulid()), costMicros: z.number().nullable() }),
 });
 export type EvidenceCoverage = z.infer<typeof evidenceCoverageSchema>;
 
 /** What a bulk remove changes: unchecked values, and the papers they belong to. */
+/** Find missing quotes for these papers' values (M76). */
+export const evidenceQuotesSchema = z.object({ paperIds: z.array(z.ulid()).min(1).max(1000) }).strict();
+
 export const evidenceRemoveCountSchema = z.object({ values: z.number().int(), papers: z.number().int() });
 export type EvidenceRemoveCount = z.infer<typeof evidenceRemoveCountSchema>;
 export const evidenceRemoveSchema = z.object({ paperIds: z.array(z.ulid()).min(1).max(1000).optional() }).strict();

@@ -385,6 +385,63 @@ test("a number note names the page the number is on, and its link opens that pag
   }
 });
 
+test("find missing quotes, then confirm a paper's checked values (M76)", async ({ page }) => {
+  test.setTimeout(60_000);
+  const dir = await mkdtemp(join(tmpdir(), "reader-evidence-e2e-"));
+  let reader: Awaited<ReturnType<typeof startReader>> | undefined;
+  try {
+    reader = await startReader(dir, { LLM_PROVIDER: "fake" });
+    let headers = { Origin: reader.url };
+    const paper = await importPaperFixture(page.request, reader.url);
+    expect((await page.request.post(`${reader.url}/api/papers/${paper.id}/summary/suggest`, { headers })).ok()).toBe(true);
+    const project = projectSchema.parse(await (await page.request.post(reader.url + "/api/projects", { headers, data: { name: "Review", targetJournal: null, cslStyle: "ama" } })).json());
+    await page.request.put(`${reader.url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: [paper.id] } });
+    await reader.stop();
+
+    // Claude's value states a number printed on p.4 that its quote lacks.
+    const library = new Database(join(dir, "library.sqlite"));
+    try {
+      const row = library.prepare("SELECT fields FROM paper_summaries WHERE paper_id = ?").get(paper.id) as { fields: string };
+      const fields = JSON.parse(row.fields) as Record<string, Record<string, unknown>>;
+      fields.studyDesign = { ...fields.studyDesign, text: "retrospective cohort study; 94.05% were men" };
+      library.prepare("UPDATE paper_summaries SET fields = ? WHERE paper_id = ?").run(JSON.stringify(fields), paper.id);
+    } finally {
+      library.close();
+    }
+    reader = await startReader(dir, { LLM_PROVIDER: "fake" });
+    headers = { Origin: reader.url };
+
+    await page.goto(`${reader.url}/projects/${project.id}?tab=evidence`);
+    const design = page.getByRole("table").getByRole("button", { name: /^Design, Hu et al\. 2024/ });
+    await expect(design).toContainText("Not confirmed, quotes incomplete");
+    await page.getByRole("button", { name: "Find missing quotes for 1 value" }).click();
+    const dialog = page.getByRole("dialog", { name: "Find missing quotes" });
+    await expect(dialog).toContainText("1 value in 1 paper states numbers that the paper prints but its quotes don’t hold.");
+    await dialog.getByRole("button", { name: "Find quotes" }).click();
+    await expect(page.getByText("Looked for missing quotes in 1 paper.")).toBeVisible();
+    await expect(design).toContainText("Quotes checked");
+    await expect(page.getByRole("button", { name: /^Find missing quotes/ })).toHaveCount(0);
+    const { studyDesign } = paperSummarySchema.parse(await (await page.request.get(`${reader.url}/api/papers/${paper.id}/summary`)).json()).fields;
+    expect(studyDesign).toMatchObject({ status: "ai_suggested", text: "retrospective cohort study; 94.05% were men" });
+    expect(studyDesign?.warning).toBeUndefined();
+    expect(studyDesign?.evidence?.at(-1)).toMatchObject({ pageNumber: 4, quote: expect.stringContaining("94.05") });
+
+    await page.getByRole("button", { name: "More for Hu et al. 2024" }).click();
+    await page.getByRole("button", { name: "Confirm checked values (1)" }).click();
+    const confirm = page.getByRole("dialog", { name: "Confirm checked values: Hu et al. 2024" });
+    await expect(confirm.getByRole("listitem")).toHaveCount(1);
+    await expect(confirm.getByRole("listitem")).toHaveText("Design: retrospective cohort study; 94.05% were men");
+    await confirm.getByRole("button", { name: "Confirm 1 value" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(design).toContainText("Confirmed");
+    expect(paperSummarySchema.parse(await (await page.request.get(`${reader.url}/api/papers/${paper.id}/summary`)).json()).fields.studyDesign)
+      .toMatchObject({ status: "confirmed", text: "retrospective cohort study; 94.05% were men" });
+  } finally {
+    await reader?.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a paper without a PDF is read from its abstract, and a PDF dropped on its Add PDF button is attached", async ({ page }) => {
   test.setTimeout(60_000);
   const dir = await mkdtemp(join(tmpdir(), "reader-evidence-e2e-"));

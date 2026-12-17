@@ -120,6 +120,68 @@ function FillDialog({ projectId, filling: { rows, again = false }, columns, clos
 
 const progressKey = ["evidence-fill"];
 
+/** Ask Claude for the quotes its values lack (M76), after showing how many and the likely cost. The values never change. */
+function QuotesDialog({ projectId, quotes, close, started }: {
+  projectId: string; quotes: EvidenceCoverage["quotes"]; close: () => void; started: (progress: EvidenceProgress) => void;
+}) {
+  const start = useMutation({
+    mutationFn: () => libraryRequest(`/api/projects/${projectId}/evidence/quotes`, evidenceProgressSchema, libraryJson("POST", { paperIds: quotes.paperIds })),
+    onSuccess: (progress) => { started(progress); close(); },
+  });
+  return (
+    <Dialog title="Find missing quotes" close={close} busy={start.isPending}>
+      <div className="dialog-form">
+        <p>{valuesText(quotes.values)} in {papersText(quotes.paperIds.length)} {quotes.values === 1 ? "states numbers that the paper prints but its quotes don’t hold."
+          : "state numbers that the paper prints but their quotes don’t hold."}
+          Claude will look again at only the pages that print them and quote them.{" "}
+          {quotes.costMicros === null ? "Reader doesn’t know this model’s price." : `This will cost about ${formatCost(quotes.costMicros)}.`}</p>
+        <p className="help-text">The values don’t change. Reader keeps a quote only when it is on its page and holds the number. A number still without a quote stays marked.</p>
+        {start.isError && <p role="alert" className="reading-error">{start.error.message}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="secondary-action" disabled={start.isPending} onClick={close}>Cancel</button>
+          <button type="button" className="primary-action" disabled={start.isPending} onClick={() => start.mutate()}>
+            {start.isPending ? "Starting…" : "Find quotes"}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Confirm a paper's values whose quotes Reader checked (M76), after listing them. The reader decides; Reader never confirms by itself. */
+function ConfirmCheckedDialog({ row, close }: { row: EvidenceRow; close: () => void }) {
+  const queryClient = useQueryClient();
+  const values = evidenceKeys.flatMap((key) => {
+    const cell = row.cells[key];
+    // The whole value, not the short form: it is what the reader confirms.
+    return cell?.checked ? [{ key, text: cell.text }] : [];
+  });
+  const confirm = useMutation({
+    mutationFn: () => libraryRequest(`/api/papers/${row.paperId}/summary/confirm-checked`, z.unknown(), libraryJson("POST", {})),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["evidence"] });
+      void queryClient.invalidateQueries({ queryKey: ["paper-summary"] });
+      close();
+    },
+  });
+  return (
+    <Dialog title={`Confirm checked values: ${row.study}`} close={close} busy={confirm.isPending}>
+      <div className="dialog-form">
+        <p>Reader found each number in {values.length === 1 ? "this value" : `these ${values.length} values`} in quotes on the paper’s pages:</p>
+        <ul className="evidence-confirm-list">{values.map(({ key, text }) => <li key={key}><strong>{evidenceColumns[key]}:</strong> {text}</li>)}</ul>
+        <p className="help-text">That checks the quotes, not Claude’s reading of them. Confirm when the values say what the paper says. Values with a note stay unconfirmed.</p>
+        {confirm.isError && <p role="alert" className="reading-error">{confirm.error.message}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="secondary-action" disabled={confirm.isPending} onClick={close}>Cancel</button>
+          <button type="button" className="primary-action" disabled={confirm.isPending || !values.length} onClick={() => confirm.mutate()}>
+            {confirm.isPending ? "Confirming…" : `Confirm ${valuesText(values.length)}`}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 function FillProgress({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const [hidden, setHidden] = useState(false);
@@ -133,7 +195,7 @@ function FillProgress({ projectId }: { projectId: string }) {
     mutationFn: () => libraryRequest("/api/evidence/fill/stop", evidenceProgressSchema, libraryJson("POST", {})),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: progressKey }),
   });
-  const { running = false, done = 0, total = 0, current, failures = [], stopped } = progress.data ?? {};
+  const { running = false, done = 0, total = 0, current, failures = [], stopped, kind = "read" } = progress.data ?? {};
   const elsewhere = !!progress.data && progress.data.projectId !== projectId;
   const seen = useRef("");
   useEffect(() => {
@@ -153,7 +215,7 @@ function FillProgress({ projectId }: { projectId: string }) {
   if (running) return (
     <div className="evidence-progress" role="status">
       <span className="chat-dots" aria-hidden="true"><i /><i /><i /></span>
-      <span>Reading {current ?? "the next paper"} ({Math.min(done + 1, total)} of {total}). You can leave this page.</span>
+      <span>{kind === "quotes" ? "Finding quotes in" : "Reading"} {current ?? "the next paper"} ({Math.min(done + 1, total)} of {total}). You can leave this page.</span>
       <button type="button" className="text-action" disabled={stop.isPending} onClick={() => stop.mutate()}>{stop.isPending ? "Stopping…" : "Stop"}</button>
     </div>
   );
@@ -161,7 +223,8 @@ function FillProgress({ projectId }: { projectId: string }) {
   return (
     <div className="evidence-progress" role="status" data-problem={!!stopped || failures.length > 0}>
       <div>
-        <span>{stopped ? `Stopped after ${done} of ${papersText(total)}. ${stopped}` : `Finished reading ${papersText(total)}.`}</span>
+        <span>{stopped ? `Stopped after ${done} of ${papersText(total)}. ${stopped}`
+          : kind === "quotes" ? `Looked for missing quotes in ${papersText(total)}.` : `Finished reading ${papersText(total)}.`}</span>
         {!stopped && failures.length > 0 && <ul>{failures.map(({ paperId, study, error }) => <li key={paperId}>{study}: {error}</li>)}</ul>}
       </div>
       <button type="button" className="text-action" onClick={() => setHidden(true)}>Hide</button>
@@ -230,8 +293,8 @@ function useLeaveOut(projectId: string) {
   });
 }
 
-function RowMenu({ row, busy, readAgain, removeValues, leaveOut }: {
-  row: EvidenceRow; busy: boolean; readAgain: () => void; removeValues: () => void; leaveOut: () => void;
+function RowMenu({ row, busy, readAgain, confirmChecked, removeValues, leaveOut }: {
+  row: EvidenceRow; busy: boolean; readAgain: () => void; confirmChecked: () => void; removeValues: () => void; leaveOut: () => void;
 }) {
   // The button that opened the menu. The menu is drawn on the page itself (M64): inside the table's sticky study column,
   // the study cells of the rows below were drawn over it, and the scrolling box would cut it off.
@@ -268,6 +331,7 @@ function RowMenu({ row, busy, readAgain, removeValues, leaveOut }: {
     setPlace({ top, left: Math.max(gap, Math.min(anchor.left, window.innerWidth - width - gap)) });
   }, [anchor]);
   const count = unchecked(row);
+  const checked = Object.values(row.cells).filter((cell) => cell?.checked).length;
   const choose = (action: () => void) => () => { setAnchor(null); action(); };
   return (
     <div className="evidence-row-menu">
@@ -280,6 +344,7 @@ function RowMenu({ row, busy, readAgain, removeValues, leaveOut }: {
           style={place ?? { top: anchor.bottom + 4, left: anchor.left, visibility: "hidden" }}>
           <a href={`/paper/${row.paperId}`}>Check in the paper</a>
           <button type="button" disabled={busy || !!row.blocked} title={row.blocked ?? undefined} onClick={choose(readAgain)}>Read this paper again</button>
+          <button type="button" disabled={!checked} onClick={choose(confirmChecked)}>Confirm checked values ({checked})</button>
           <button type="button" disabled={!count} onClick={choose(removeValues)}>Remove Claude’s unchecked values ({count})</button>
           <button type="button" onClick={choose(leaveOut)}>Leave out of table</button>
         </nav>,
@@ -324,9 +389,9 @@ function LeftOut({ projectId }: { projectId: string }) {
 }
 
 /** What Claude has read of the project's papers, with a way to read the rest that have text. */
-function Coverage({ coverage, rows, columns, busy, read, getPdfs }: {
+function Coverage({ coverage, rows, columns, busy, read, getPdfs, findQuotes }: {
   coverage: EvidenceCoverage; rows: EvidenceRow[]; columns: SummaryFieldKey[]; busy: boolean; read: (rows: EvidenceRow[]) => void;
-  getPdfs: () => void;
+  getPdfs: () => void; findQuotes: () => void;
 }) {
   const { total, read: done, withoutPdf, withAbstract, freeCopy, scanned, toRead } = coverage;
   // Only papers the fill dialog will read: Claude may read them now, and they have a blank cell it may fill in the columns shown.
@@ -350,6 +415,11 @@ function Coverage({ coverage, rows, columns, busy, read, getPdfs }: {
           Read {papersText(unread.length)}{cost === null ? "" : ` (about ${formatCost(cost)})`}
         </button>
       )}
+      {coverage.quotes.values > 0 && (
+        <button type="button" className="text-action" disabled={busy} onClick={findQuotes}>
+          Find missing quotes for {valuesText(coverage.quotes.values)}
+        </button>
+      )}
     </p>
   );
 }
@@ -365,6 +435,8 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
   // Remove Claude's unchecked values: of the whole table (no ids) or of one paper.
   const [clearing, setClearing] = useState<{ paperIds?: string[] } | null>(null);
   const [getting, setGetting] = useState(false);
+  const [findingQuotes, setFindingQuotes] = useState(false);
+  const [confirming, setConfirming] = useState<EvidenceRow | null>(null);
   const [showRemoved, setShowRemoved] = useState(false);
   // A file dropped beside a row's Add PDF attaches nothing; the table says where to drop it.
   const [missedDrop, setMissedDrop] = useState(false);
@@ -444,7 +516,7 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
       }}>
       {coverage.data && coverage.data.total > 0 && (
         <Coverage coverage={coverage.data} rows={rows} columns={columns} busy={!!progress.data?.running} read={(unread) => setFilling({ rows: unread })}
-          getPdfs={() => setGetting(true)} />
+          getPdfs={() => setGetting(true)} findQuotes={() => setFindingQuotes(true)} />
       )}
       {rows.length > 0 && (
         <AcrossPapers projectId={projectId} canOpen={(paperId) => rows.some((row) => row.paperId === paperId)}
@@ -512,6 +584,7 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
                     <div className="evidence-row-heading">
                       <a href={`/paper/${row.paperId}`}>{row.study}</a>
                       <RowMenu row={row} busy={!!progress.data?.running} readAgain={() => setFilling({ rows: [row], again: true })}
+                        confirmChecked={() => setConfirming(row)}
                         removeValues={() => setClearing({ paperIds: [row.paperId] })}
                         leaveOut={() => leaveOut.mutate({ paperId: row.paperId, leftOut: true })} />
                     </div>
@@ -530,14 +603,15 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
                     const state = !cell ? "blank" : cell.status === "confirmed" ? "confirmed" : cell.status === "dismissed" ? "removed" : "not confirmed";
                     return (
                       <td key={key}>
-                        <button type="button" className="evidence-cell" data-state={state} onClick={() => setOpen({ row, column: key })}
+                        <button type="button" className="evidence-cell" data-state={state} data-checked={cell?.checked || undefined}
+                          onClick={() => setOpen({ row, column: key })}
                           aria-label={`${evidenceColumns[key]}, ${row.study}, ${state}${cell ? `: ${cell.text}` : ""}`}>
                           {/* Claude's short form when there is one. The dialog shows the whole value. */}
                           {cell ? <span className="evidence-text">{cell.brief ?? cell.text}</span> : <span className="evidence-add">Add</span>}
                           {cell?.status === "confirmed" && (
                             <small><Check size={13} aria-hidden="true" />Confirmed{cell.source === "abstract" && ", from the abstract"}</small>
                           )}
-                          {cell?.status === "ai_suggested" && <small>{suggestionLabel(cell.warning)}</small>}
+                          {cell?.status === "ai_suggested" && <small>{cell.checked ? "Quotes checked" : suggestionLabel(cell.warning)}</small>}
                           {cell?.status === "dismissed" && <small>Removed</small>}
                         </button>
                       </td>
@@ -553,6 +627,14 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
       {open && <CellDialog key={`${open.row.paperId}:${open.column}`} cell={open} close={() => setOpen(null)} next={next ? () => setOpen(next) : null} />}
       {clearing && <ClearDialog projectId={projectId} paperIds={clearing.paperIds} close={() => setClearing(null)} />}
       {getting && <GetPdfs rows={rows.filter(({ hasFile }) => !hasFile)} close={() => setGetting(false)} />}
+      {findingQuotes && coverage.data && (
+        <QuotesDialog projectId={projectId} quotes={coverage.data.quotes} close={() => setFindingQuotes(false)}
+          started={(state) => {
+            queryClient.setQueryData(progressKey, state);
+            void queryClient.invalidateQueries({ queryKey: progressKey });
+          }} />
+      )}
+      {confirming && <ConfirmCheckedDialog row={confirming} close={() => setConfirming(null)} />}
       {filling && <FillDialog projectId={projectId} filling={filling} columns={columns} close={() => setFilling(null)}
         started={(started) => {
           // Show the fill as running at once. A read that ends before the next poll would otherwise look like the last fill,

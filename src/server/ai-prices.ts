@@ -21,6 +21,8 @@ const configSchema = z.object({
     paper_summary: taskSchema,
     /** A paper without searchable text, read from its abstract. */
     paper_summary_abstract: taskSchema,
+    /** Quotes for numbers a value states but its quotes do not hold, from the pages that print them (M76). */
+    paper_quotes: taskSchema,
     /** "Across these papers": the table's values for a project's papers, compared. */
     project_synthesis: taskSchema,
   }),
