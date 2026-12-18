@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ListTree, FileText, SearchCheck, ListChecks, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ListTree, FileText, SearchCheck, ListChecks, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { z } from "zod";
 import { evidenceColumns } from "../shared/evidence";
 import { paperSchema } from "../shared/library";
@@ -13,6 +13,7 @@ import Dialog from "./Dialog";
 import LibraryReader, { type RequestedPage } from "./LibraryReader";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 import { formatCost } from "./money";
+import { readUnsaved, writeUnsaved } from "./unsaved";
 import "./review.css";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -28,19 +29,29 @@ function placeOf(cite: ReviewCite): RequestedPage {
   return { pageNumber, passage: found.length ? { quotes: found.map(({ text }) => text), numbers: [] } : undefined };
 }
 
-function SentenceText({ sentence, studies, selected, select, open }: {
-  sentence: ReviewSentence; studies: Record<string, string>; selected: boolean;
-  select: () => void; open: (cite: ReviewCite) => void;
+/** How Claude read each paper for a theme, by paper id. Sentences outside the themes have none. */
+type Reads = Map<string, keyof typeof reviewReads>;
+const readNotes: Record<keyof typeof reviewReads, string> = {
+  whole: "Claude read this paper in full for this theme.",
+  cut: "Claude read a shortened text of this paper (its beginning and end) for this theme.",
+  values: "Claude saw only this paper’s table values for this theme, not its text.",
+};
+
+function SentenceText({ sentence, studies, checking, selected, select, open, note }: {
+  sentence: ReviewSentence; studies: Record<string, string>; checking: boolean; selected: boolean;
+  select: () => void; open: (cite: ReviewCite) => void; note: React.ReactNode;
 }) {
-  const state = sentence.issues.length ? "issue" : sentence.concerns.length ? "concern" : undefined;
+  // In Read mode the review is plain text: no underline, no mark, and a sentence is not something to click.
+  const state = !checking ? undefined : sentence.issues.length ? "issue" : sentence.concerns.length ? "concern" : undefined;
   return (
     <>
-      <span className="review-sentence" data-state={state} data-selected={selected || undefined} onClick={select}>
+      <span className="review-sentence" data-sentence={sentence.id} data-state={state} data-selected={selected || undefined}
+        data-checking={checking || undefined} onClick={checking ? select : undefined}>
         {sentenceParts(sentence).map((part, index) => "text" in part
           ? <span key={index}>{part.text}</span>
           : (
             <button type="button" key={index} className="review-cite" aria-label={`${studies[part.cite.paperId] ?? "Paper"}: open the cited passage`}
-              onClick={(event) => { event.stopPropagation(); select(); open(part.cite); }}>
+              onClick={(event) => { event.stopPropagation(); if (checking) select(); open(part.cite); }}>
               {studies[part.cite.paperId] ?? "Paper"}
             </button>
           ))}
@@ -51,54 +62,50 @@ function SentenceText({ sentence, studies, selected, select, open }: {
           </button>
         )}
       </span>{" "}
+      {selected && note}
     </>
   );
 }
 
-function Sentences({ sentences, ...props }: { sentences: ReviewSentence[] } & Omit<Parameters<typeof SentenceText>[0], "sentence" | "selected" | "select"> & {
-  selectedId: string | null; select: (sentence: ReviewSentence) => void;
+function Sentences({ sentences, ...props }: { sentences: ReviewSentence[] } & Omit<Parameters<typeof SentenceText>[0], "sentence" | "selected" | "select" | "note"> & {
+  selectedId: string | null; select: (sentence: ReviewSentence) => void; noteFor: (sentence: ReviewSentence) => React.ReactNode;
 }) {
-  const { selectedId, select, ...rest } = props;
+  const { selectedId, select, noteFor, ...rest } = props;
   return sentences.map((sentence) => (
-    <SentenceText key={sentence.id} sentence={sentence} selected={sentence.id === selectedId} select={() => select(sentence)} {...rest} />
+    <SentenceText key={sentence.id} sentence={sentence} selected={sentence.id === selectedId} select={() => select(sentence)}
+      note={sentence.id === selectedId ? noteFor(sentence) : null} {...rest} />
   ));
 }
 
-function SentenceCard({ sentence, studies, open, close }: {
-  sentence: ReviewSentence; studies: Record<string, string>; open: (cite: ReviewCite) => void; close: () => void;
+/** The note under the sentence being checked. Inside a paragraph, so it is made of spans shown as blocks. */
+function SentenceNote({ sentence, studies, reads, open, close }: {
+  sentence: ReviewSentence; studies: Record<string, string>; reads: Reads | undefined; open: (cite: ReviewCite) => void; close: () => void;
 }) {
   return (
-    <section className="review-card" aria-label="This sentence">
-      <header>
-        <h3>This sentence</h3>
-        <button type="button" className="icon-action" aria-label="Close sentence" onClick={close}><X size={16} aria-hidden="true" /></button>
-      </header>
-      {sentence.issues.length > 0 && (
-        <ul className="review-problems" aria-label="Reader's checks">
-          {sentence.issues.map(({ code, message }) => <li key={code + message} data-kind="issue">{message}</li>)}
-        </ul>
-      )}
-      {sentence.concerns.length > 0 && (
-        <ul className="review-problems" aria-label="Second reading">
-          {sentence.concerns.map((concern) => <li key={concern} data-kind="concern">Second reading: {concern}</li>)}
-        </ul>
-      )}
-      {sentence.cites.length === 0 && <p className="help-text">This sentence cites no paper.</p>}
-      {sentence.cites.map((cite, index) => (
-        <div className="review-card-cite" key={`${cite.paperId}:${index}`}>
-          <button type="button" className="text-action" onClick={() => open(cite)}>{studies[cite.paperId] ?? "Paper"}</button>
-          {cite.quotes.length === 0 && <p className="help-text">No quote.</p>}
-          {cite.quotes.map((quote) => (
-            <figure key={quote.text}>
-              <blockquote>“{quote.text}”</blockquote>
-              <figcaption data-found={quote.found}>
-                {!quote.found ? "Not found in the paper" : quote.pageNumber === null ? "From the abstract" : `Page ${quote.pageNumber}`}
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      ))}
-    </section>
+    <span className="review-note-inline" role="note" aria-label="About this sentence" data-state={sentence.issues.length ? "issue" : sentence.concerns.length ? "concern" : undefined}>
+      <button type="button" className="icon-action review-note-close" aria-label="Close note" onClick={close}><X size={14} aria-hidden="true" /></button>
+      {sentence.issues.map(({ code, message }) => <span className="review-note-line" data-kind="issue" key={code + message}>{message}</span>)}
+      {sentence.concerns.map((concern) => <span className="review-note-line" data-kind="concern" key={concern}>Second reading: {concern}</span>)}
+      {sentence.cites.length === 0 && <span className="review-note-line">This sentence cites no paper.</span>}
+      {sentence.cites.map((cite, index) => {
+        const read = reads?.get(cite.paperId);
+        return (
+          <span className="review-note-cite" key={`${cite.paperId}:${index}`}>
+            <button type="button" className="text-action" onClick={() => open(cite)}>{studies[cite.paperId] ?? "Paper"}</button>
+            {cite.quotes.length === 0 && <span className="review-note-line">No quote.</span>}
+            {cite.quotes.map((quote) => (
+              <span className="review-note-quote" key={quote.text}>
+                “{quote.text}”{" "}
+                <span className="review-note-page" data-found={quote.found}>
+                  {!quote.found ? "Not found in the paper" : quote.pageNumber === null ? "From the abstract" : `Page ${quote.pageNumber}`}
+                </span>
+              </span>
+            ))}
+            {read && <span className="review-note-read" data-read={read}>{readNotes[read]}</span>}
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -122,27 +129,40 @@ function PaperPane({ open, study, close }: { open: OpenPaper; study: string; clo
   );
 }
 
-/** The papers behind a section, by how much of each was read. Empty groups are left out. */
-function SectionSources({ section, studies }: { section: ReviewSection; studies: Record<string, string> }) {
-  const groups = (Object.keys(reviewReads) as (keyof typeof reviewReads)[]).flatMap((read) => {
-    const names = section.sources.filter((source) => source.read === read).map(({ paperId }) => studies[paperId] ?? "Paper");
-    return names.length ? [`${reviewReads[read]}: ${names.join(", ")}`] : [];
-  });
-  return groups.length ? <p className="review-sources">{groups.join(" · ")}</p> : null;
-}
-
 function Section({ section, ...props }: { section: ReviewSection } & Omit<Parameters<typeof Sentences>[0], "sentences">) {
   return (
     <section className="review-section" aria-label={section.title}>
       <h3>
         {section.title}
-        <span className="review-strength" data-strength={section.strength}>{reviewStrengths[section.strength]}</span>
+        {/* The label's reason is a note for whoever checks the review, not part of it: it shows on hover. */}
+        <span className="review-strength" data-strength={section.strength} title={section.strengthReason || undefined}>{reviewStrengths[section.strength]}</span>
       </h3>
-      {section.strengthReason && <p className="review-strength-reason">{section.strengthReason}</p>}
-      <SectionSources section={section} studies={props.studies} />
       {!section.secondReading && <p className="review-note" role="note">Second reading did not finish for this section. It shows the draft as Claude wrote it.</p>}
       {section.paragraphs.map((paragraph, index) => <p className="review-prose" key={index}><Sentences sentences={paragraph} {...props} /></p>)}
     </section>
+  );
+}
+
+/** The line between the review and the paper. Drag it, or use the arrow keys; the paper keeps between a quarter and three quarters. */
+function Divider({ width, setWidth, container }: { width: number; setWidth: (width: number) => void; container: React.RefObject<HTMLDivElement | null> }) {
+  const clamp = (value: number) => Math.round(Math.min(75, Math.max(25, value)));
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const box = container.current?.getBoundingClientRect();
+    if (!box || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    setWidth(clamp(((box.right - event.clientX) / box.width) * 100));
+  };
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowLeft" ? 5 : event.key === "ArrowRight" ? -5 : 0;
+    if (!step) return;
+    event.preventDefault();
+    setWidth(clamp(width + step));
+  };
+  return (
+    <div className="review-divider" role="separator" aria-orientation="vertical" aria-label="Resize the paper" tabIndex={0}
+      aria-valuemin={25} aria-valuemax={75} aria-valuenow={width}
+      onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)} onPointerMove={move} onKeyDown={keys}>
+      <span aria-hidden="true" />
+    </div>
   );
 }
 
@@ -223,6 +243,16 @@ export default function ProjectReview({ project }: { project: ProjectDetails }) 
   const stop = useMutation({ mutationFn: () => libraryRequest(`${url}/stop`, z.unknown(), libraryJson("POST", {})), onSettled: refresh });
   const [selected, setSelected] = useState<ReviewSentence | null>(null);
   const [open, setOpen] = useState<OpenPaper | null>(null);
+  // Read or Check, per project; the paper's share of the width, for every project.
+  const modeKey = `review-mode:${project.id}`;
+  const [mode, setMode] = useState<"read" | "check">(() => readUnsaved<string>(modeKey) === "check" ? "check" : "read");
+  useEffect(() => writeUnsaved(modeKey, mode), [modeKey, mode]);
+  const [paperWidth, setPaperWidth] = useState(() => {
+    const saved = Number(readUnsaved<string>("review-paper-width"));
+    return saved >= 25 && saved <= 75 ? saved : 50;
+  });
+  useEffect(() => writeUnsaved("review-paper-width", String(paperWidth)), [paperWidth]);
+  const layout = useRef<HTMLDivElement>(null);
   const [deleting, setDeleting] = useState(false);
   const remove = useMutation({
     mutationFn: () => libraryRequest(url, z.unknown(), { method: "DELETE" }),
@@ -235,16 +265,42 @@ export default function ProjectReview({ project }: { project: ProjectDetails }) 
   const studies = data?.studies ?? {};
   const all = useMemo(() => review
     ? [...review.bottomLine, ...review.sections.flatMap(({ paragraphs }) => paragraphs.flat()), ...review.gaps] : [], [review]);
-  // A new review has new sentences: a selected one that is gone is let go.
-  const shown = selected && all.find(({ id }) => id === selected.id) ? selected : null;
+  const checking = mode === "check";
+  // A new review has new sentences: a selected one that is gone is let go. Read mode has no selected sentence.
+  const shown = checking && selected && all.find(({ id }) => id === selected.id) ? selected : null;
+  const flagged = useMemo(() => all.filter(needsLook), [all]);
+  const place = shown ? flagged.findIndex(({ id }) => id === shown.id) : -1;
+  // How Claude read each paper, by theme, for the notes.
+  const reads = useMemo(() => new Map(review?.sections.flatMap((section) => {
+    const byPaper: Reads = new Map(section.sources.map(({ paperId, read }) => [paperId, read]));
+    return section.paragraphs.flat().map((sentence) => [sentence.id, byPaper] as const);
+  }) ?? []), [review]);
   const openCite = (cite: ReviewCite) => setOpen({ paperId: cite.paperId, page: placeOf(cite) });
-  const sentenceProps = { studies, selectedId: shown?.id ?? null, select: setSelected, open: openCite };
+  /** A sentence to check: its note opens under it and the paper beside it at its first citation's quote. */
+  const check = (sentence: ReviewSentence) => {
+    setSelected(sentence);
+    if (sentence.cites[0]) openCite(sentence.cites[0]);
+  };
+  const step = (by: number) => {
+    if (!flagged.length) return;
+    const next = place < 0 ? (by > 0 ? 0 : flagged.length - 1) : (place + by + flagged.length) % flagged.length;
+    check(flagged[next]);
+  };
+  useEffect(() => {
+    if (!shown) return;
+    document.querySelector(`[data-sentence="${shown.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [shown]);
+  const noteFor = (sentence: ReviewSentence) => (
+    <SentenceNote sentence={sentence} studies={studies} reads={reads.get(sentence.id)} open={openCite} close={() => setSelected(null)} />
+  );
+  const sentenceProps = { studies, checking, selectedId: shown?.id ?? null, select: check, open: openCite, noteFor };
   const running = !!data?.progress.running;
   const progress = data?.progress;
   const startError = start.error?.message ?? null;
 
   return (
-    <div className="project-review" data-aside={open ? "paper" : shown ? "card" : undefined}>
+    <div className="project-review" ref={layout} data-aside={open ? "paper" : undefined}
+      style={open ? { "--review-paper-width": `${paperWidth}%` } as React.CSSProperties : undefined}>
       <div className="review-main" role="region" aria-label="Review">
         {view.isPending && <p role="status">Loading…</p>}
         {view.isError && <p role="alert" className="reading-error">{view.error.message}</p>}
@@ -269,10 +325,7 @@ export default function ProjectReview({ project }: { project: ProjectDetails }) 
             {review && (
               <article className="review-article" aria-label="Literature review">
                 <div className="review-meta">
-                  <p className="help-text">
-                    Written {writtenOn(review.createdAt)} from {plural(review.papers, "paper", "papers")}
-                    {(() => { const count = all.filter(needsLook).length; return count ? <> · <span className="review-look">{plural(count, "sentence needs", "sentences need")} a look</span></> : null; })()}
-                  </p>
+                  <p className="help-text">Written {writtenOn(review.createdAt)} from {plural(review.papers, "paper", "papers")}</p>
                   {!running && (
                     <div className="review-actions">
                       <button type="button" className="secondary-action" disabled={!!data.write.blocked || start.isPending} onClick={() => start.mutate()}>
@@ -284,6 +337,25 @@ export default function ProjectReview({ project }: { project: ProjectDetails }) 
                 </div>
                 {!running && data.write.blocked && <p className="help-text">{data.write.blocked}</p>}
                 {startError && <p role="alert" className="reading-error">{startError}</p>}
+                <div className="review-modes">
+                  <div className="finder-modes" role="radiogroup" aria-label="Show the review">
+                    {(["read", "check"] as const).map((value) => (
+                      <label key={value} data-checked={mode === value}>
+                        <input type="radio" name={`review-mode-${project.id}`} checked={mode === value} onChange={() => setMode(value)} />
+                        {value === "read" ? "Read" : "Check"}
+                      </label>
+                    ))}
+                  </div>
+                  {checking && (flagged.length === 0
+                    ? <span className="help-text" role="status">No sentence needs a look. Click a sentence to see its quotes.</span>
+                    : (
+                      <span className="review-stepper" role="status">
+                        <button type="button" className="icon-action" aria-label="Previous sentence to check" onClick={() => step(-1)}><ChevronLeft size={16} aria-hidden="true" /></button>
+                        <span>{place >= 0 ? `${place + 1} of ${flagged.length} to check` : `${plural(flagged.length, "sentence", "sentences")} to check`}</span>
+                        <button type="button" className="icon-action" aria-label="Next sentence to check" onClick={() => step(1)}><ChevronRight size={16} aria-hidden="true" /></button>
+                      </span>
+                    ))}
+                </div>
                 {review.stale && <p className="review-stale" role="status">The table has changed since this review. Write it again.</p>}
                 {review.question.trim() !== data.question.trim() && (
                   <p className="review-stale" role="status">
@@ -319,10 +391,10 @@ export default function ProjectReview({ project }: { project: ProjectDetails }) 
           </>
         )}
       </div>
-      {(open || shown) && (
+      {open && <Divider width={paperWidth} setWidth={setPaperWidth} container={layout} />}
+      {open && (
         <aside className="review-aside" aria-label="Beside the review">
-          {shown && <SentenceCard sentence={shown} studies={studies} open={openCite} close={() => setSelected(null)} />}
-          {open && <PaperPane open={open} study={studies[open.paperId] ?? "Paper"} close={() => setOpen(null)} />}
+          <PaperPane open={open} study={studies[open.paperId] ?? "Paper"} close={() => setOpen(null)} />
         </aside>
       )}
       {deleting && (

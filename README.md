@@ -58,6 +58,8 @@ Enter your email in **Settings** to search PubMed and to attach published open-a
 
 In a project, **Find articles** writes a PubMed search, shows how many articles match, and ranks up to 300 by abstract. Choose which to add. Reader then looks for free PDFs in PubMed Central's public store and through Unpaywall, and lists the papers that still need one.
 
+**Follow citations**, under Find articles, lists the papers that two or more of a project's papers cite. Reader sends each project paper's DOI or PMID to OpenAlex, a free index of scholarly papers, for its references, and counts them itself; Claude is not used. Add makes the library record from PubMed or Crossref.
+
 Open **Find papers** or choose **Look up in PubMed** from selected paper text. Review and edit the query before sending it to PubMed. Saved searches keep their results and the source selection. AI summaries draw on the returned abstracts.
 
 ## References

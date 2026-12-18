@@ -18,6 +18,7 @@ import {
   LlmProviderError,
   type LlmProvider,
 } from './adapters/llm'
+import type { OpenAlexProvider } from './adapters/openalex'
 import { getPmcProvider, type PmcProvider } from './adapters/pmc'
 import {
   getPubMedProvider,
@@ -42,6 +43,8 @@ export type LiteratureOptions = {
   getPubMed?: () => PubMedProvider | null
   getPmc?: () => PmcProvider | null
   getUnpaywall?: () => UnpaywallProvider | null
+  /** Follow citations (M82). */
+  getOpenAlex?: () => OpenAlexProvider | null
 }
 
 const querySystem = [

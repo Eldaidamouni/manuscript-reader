@@ -1,0 +1,786 @@
+[
+  {
+    "id": "https://openalex.org/W9000000001",
+    "doi": "https://doi.org/10.5555/reader.project.1",
+    "title": "Troponin and incident heart failure in older adults",
+    "display_name": "Troponin and incident heart failure in older adults",
+    "publication_year": 2022,
+    "ids": {
+      "openalex": "https://openalex.org/W9000000001",
+      "doi": "https://doi.org/10.5555/reader.project.1",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/990000001"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.project.1",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Journal of Example Cardiology",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Alex Example"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Higher": [
+        0
+      ],
+      "troponin": [
+        1
+      ],
+      "levels": [
+        2
+      ],
+      "were": [
+        3
+      ],
+      "associated": [
+        4
+      ],
+      "with": [
+        5
+      ],
+      "incident": [
+        6
+      ],
+      "heart": [
+        7
+      ],
+      "failure": [
+        8
+      ],
+      "in": [
+        9
+      ],
+      "older": [
+        10
+      ],
+      "adults": [
+        11
+      ],
+      "followed": [
+        12
+      ],
+      "for": [
+        13
+      ],
+      "ten": [
+        14
+      ],
+      "years.": [
+        15
+      ]
+    },
+    "referenced_works": [
+      "https://openalex.org/W9100000001",
+      "https://openalex.org/W9100000002",
+      "https://openalex.org/W9100000003",
+      "https://openalex.org/W9100000004",
+      "https://openalex.org/W9199999999"
+    ]
+  },
+  {
+    "id": "https://openalex.org/W9000000002",
+    "doi": "https://doi.org/10.5555/reader.project.2",
+    "title": "Natriuretic peptides and atrial fibrillation after cardiac surgery",
+    "display_name": "Natriuretic peptides and atrial fibrillation after cardiac surgery",
+    "publication_year": 2023,
+    "ids": {
+      "openalex": "https://openalex.org/W9000000002",
+      "doi": "https://doi.org/10.5555/reader.project.2",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/990000002"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.project.2",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Example Heart Rhythm Reports",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Robin Sample"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Natriuretic": [
+        0
+      ],
+      "peptide": [
+        1
+      ],
+      "levels": [
+        2
+      ],
+      "before": [
+        3
+      ],
+      "surgery": [
+        4
+      ],
+      "were": [
+        5
+      ],
+      "associated": [
+        6
+      ],
+      "with": [
+        7
+      ],
+      "atrial": [
+        8
+      ],
+      "fibrillation": [
+        9
+      ],
+      "in": [
+        10
+      ],
+      "the": [
+        11
+      ],
+      "first": [
+        12
+      ],
+      "week": [
+        13
+      ],
+      "after": [
+        14
+      ],
+      "cardiac": [
+        15
+      ],
+      "surgery.": [
+        16
+      ]
+    },
+    "referenced_works": [
+      "https://openalex.org/W9100000001",
+      "https://openalex.org/W9100000002",
+      "https://openalex.org/W9100000005"
+    ]
+  },
+  {
+    "id": "https://openalex.org/W9000000003",
+    "doi": "https://doi.org/10.5555/reader.project.3",
+    "title": "Inflammatory markers and coronary plaque progression",
+    "display_name": "Inflammatory markers and coronary plaque progression",
+    "publication_year": 2024,
+    "ids": {
+      "openalex": "https://openalex.org/W9000000003",
+      "doi": "https://doi.org/10.5555/reader.project.3",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/990000003"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.project.3",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Journal of Example Cardiology",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Casey Placeholder"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Inflammatory": [
+        0
+      ],
+      "markers": [
+        1
+      ],
+      "measured": [
+        2
+      ],
+      "at": [
+        3
+      ],
+      "baseline": [
+        4
+      ],
+      "were": [
+        5
+      ],
+      "associated": [
+        6
+      ],
+      "with": [
+        7
+      ],
+      "coronary": [
+        8
+      ],
+      "plaque": [
+        9
+      ],
+      "progression": [
+        10
+      ],
+      "on": [
+        11
+      ],
+      "repeat": [
+        12
+      ],
+      "imaging.": [
+        13
+      ]
+    },
+    "referenced_works": [
+      "https://openalex.org/W9100000001",
+      "https://openalex.org/W9100000003",
+      "https://openalex.org/W9100000006",
+      "https://openalex.org/W9100000007",
+      "https://openalex.org/W9000000001"
+    ]
+  },
+  {
+    "id": "https://openalex.org/W9000000004",
+    "doi": "https://doi.org/10.5555/reader.project.4",
+    "title": "Blood pressure variability in a community cohort",
+    "display_name": "Blood pressure variability in a community cohort",
+    "publication_year": 2021,
+    "ids": {
+      "openalex": "https://openalex.org/W9000000004",
+      "doi": "https://doi.org/10.5555/reader.project.4",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/990000004"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.project.4",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Example Hypertension Letters",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Jordan Fixture"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Visit-to-visit": [
+        0
+      ],
+      "blood": [
+        1
+      ],
+      "pressure": [
+        2
+      ],
+      "variability": [
+        3
+      ],
+      "was": [
+        4
+      ],
+      "described": [
+        5
+      ],
+      "in": [
+        6
+      ],
+      "a": [
+        7
+      ],
+      "community": [
+        8
+      ],
+      "cohort.": [
+        9
+      ]
+    },
+    "referenced_works": []
+  },
+  {
+    "id": "https://openalex.org/W9100000001",
+    "doi": "https://doi.org/10.5555/reader.ref.1",
+    "title": "High-sensitivity troponin testing in chest pain units",
+    "display_name": "High-sensitivity troponin testing in chest pain units",
+    "publication_year": 2018,
+    "ids": {
+      "openalex": "https://openalex.org/W9100000001",
+      "doi": "https://doi.org/10.5555/reader.ref.1",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/991000001"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.ref.1",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Journal of Example Cardiology",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Morgan Testcase"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "High-sensitivity": [
+        0
+      ],
+      "troponin": [
+        1
+      ],
+      "testing": [
+        2
+      ],
+      "shortened": [
+        3
+      ],
+      "the": [
+        4
+      ],
+      "time": [
+        5
+      ],
+      "to": [
+        6
+      ],
+      "a": [
+        7
+      ],
+      "decision": [
+        8
+      ],
+      "in": [
+        9
+      ],
+      "chest": [
+        10
+      ],
+      "pain": [
+        11
+      ],
+      "units.": [
+        12
+      ]
+    },
+    "referenced_works": []
+  },
+  {
+    "id": "https://openalex.org/W9100000002",
+    "doi": "https://doi.org/10.5555/reader.fixture.beta",
+    "title": "Beta fixture trial of blood pressure targets",
+    "display_name": "Beta fixture trial of blood pressure targets",
+    "publication_year": 2021,
+    "ids": {
+      "openalex": "https://openalex.org/W9100000002",
+      "doi": "https://doi.org/10.5555/reader.fixture.beta"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.fixture.beta",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Offline Fixture Circulation",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Bob Beta"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "trial.": [
+        14
+      ],
+      "the": [
+        13
+      ],
+      "in": [
+        12
+      ],
+      "tolerated": [
+        11
+      ],
+      "well": [
+        10
+      ],
+      "were": [
+        9
+      ],
+      "lower": [
+        7
+      ],
+      "and": [
+        6
+      ],
+      "events": [
+        5
+      ],
+      "lowered": [
+        4
+      ],
+      "targets": [
+        3,
+        8
+      ],
+      "pressure": [
+        2
+      ],
+      "blood": [
+        1
+      ],
+      "Lower": [
+        0
+      ]
+    },
+    "referenced_works": []
+  },
+  {
+    "id": "https://openalex.org/W9100000003",
+    "doi": null,
+    "title": "Echocardiographic strain in trained athletes",
+    "display_name": "Echocardiographic strain in trained athletes",
+    "publication_year": 2016,
+    "ids": {
+      "openalex": "https://openalex.org/W9100000003"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": null,
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Example Imaging Quarterly",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Riley Mock"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Global": [
+        0
+      ],
+      "longitudinal": [
+        1
+      ],
+      "strain": [
+        2
+      ],
+      "was": [
+        3
+      ],
+      "measured": [
+        4
+      ],
+      "in": [
+        5,
+        9
+      ],
+      "trained": [
+        6
+      ],
+      "athletes": [
+        7
+      ],
+      "and": [
+        8
+      ],
+      "sedentary": [
+        10
+      ],
+      "controls.": [
+        11
+      ]
+    },
+    "referenced_works": []
+  },
+  {
+    "id": "https://openalex.org/W9100000004",
+    "doi": "https://doi.org/10.5555/reader.ref.4",
+    "title": "Heart rate recovery after exercise testing",
+    "display_name": "Heart rate recovery after exercise testing",
+    "publication_year": 2015,
+    "ids": {
+      "openalex": "https://openalex.org/W9100000004",
+      "doi": "https://doi.org/10.5555/reader.ref.4",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/991000004"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.ref.4",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Journal of Example Cardiology",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Taylor Stub"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": null,
+    "referenced_works": []
+  },
+  {
+    "id": "https://openalex.org/W9100000005",
+    "doi": "https://doi.org/10.5555/reader.ref.5",
+    "title": "Statin therapy and cardiac events in a registry",
+    "display_name": "Statin therapy and cardiac events in a registry",
+    "publication_year": 2019,
+    "ids": {
+      "openalex": "https://openalex.org/W9100000005",
+      "doi": "https://doi.org/10.5555/reader.ref.5",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/991000005"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.ref.5",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Example Preventive Cardiology",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Sam Dummy"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Statin": [
+        0
+      ],
+      "therapy": [
+        1
+      ],
+      "was": [
+        2
+      ],
+      "associated": [
+        3
+      ],
+      "with": [
+        4
+      ],
+      "fewer": [
+        5
+      ],
+      "cardiac": [
+        6
+      ],
+      "events": [
+        7
+      ],
+      "in": [
+        8
+      ],
+      "a": [
+        9
+      ],
+      "registry": [
+        10
+      ],
+      "of": [
+        11
+      ],
+      "outpatients.": [
+        12
+      ]
+    },
+    "referenced_works": []
+  },
+  {
+    "id": "https://openalex.org/W9100000006",
+    "doi": "https://doi.org/10.5555/reader.ref.5",
+    "title": "Statin therapy and cardiac events in a registry",
+    "display_name": "Statin therapy and cardiac events in a registry",
+    "publication_year": 2019,
+    "ids": {
+      "openalex": "https://openalex.org/W9100000006",
+      "doi": "https://doi.org/10.5555/reader.ref.5",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/991000005"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/reader.ref.5",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Example Preventive Cardiology",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Sam Dummy"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Statin": [
+        0
+      ],
+      "therapy": [
+        1
+      ],
+      "was": [
+        2
+      ],
+      "associated": [
+        3
+      ],
+      "with": [
+        4
+      ],
+      "fewer": [
+        5
+      ],
+      "cardiac": [
+        6
+      ],
+      "events": [
+        7
+      ],
+      "in": [
+        8
+      ],
+      "a": [
+        9
+      ],
+      "registry": [
+        10
+      ],
+      "of": [
+        11
+      ],
+      "outpatients.": [
+        12
+      ]
+    },
+    "referenced_works": []
+  },
+  {
+    "id": "https://openalex.org/W9100000007",
+    "doi": "https://doi.org/10.5555/READER.REF.7",
+    "title": "Coronary calcium scoring and statin use",
+    "display_name": "Coronary calcium scoring and statin use",
+    "publication_year": 2020,
+    "ids": {
+      "openalex": "https://openalex.org/W9100000007",
+      "doi": "https://doi.org/10.5555/READER.REF.7",
+      "pmid": "https://pubmed.ncbi.nlm.nih.gov/991000007"
+    },
+    "primary_location": {
+      "is_oa": false,
+      "landing_page_url": "https://doi.org/10.5555/READER.REF.7",
+      "source": {
+        "id": "https://openalex.org/S9000000001",
+        "display_name": "Journal of Example Cardiology",
+        "type": "journal"
+      }
+    },
+    "authorships": [
+      {
+        "author_position": "first",
+        "author": {
+          "id": "https://openalex.org/A9000000001",
+          "display_name": "Drew Instance"
+        },
+        "institutions": []
+      }
+    ],
+    "abstract_inverted_index": {
+      "Coronary": [
+        0
+      ],
+      "calcium": [
+        1
+      ],
+      "scores": [
+        2
+      ],
+      "guided": [
+        3
+      ],
+      "statin": [
+        4
+      ],
+      "use": [
+        5
+      ],
+      "in": [
+        6
+      ],
+      "adults": [
+        7
+      ],
+      "at": [
+        8
+      ],
+      "intermediate": [
+        9
+      ],
+      "risk.": [
+        10
+      ]
+    },
+    "referenced_works": []
+  }
+]

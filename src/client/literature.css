@@ -553,3 +553,29 @@
   color: var(--amber-ink, #8a5a00);
   font-weight: 400;
 }
+
+/* Follow citations (M82) */
+.citation-list > li > div:first-child {
+  flex: 1;
+}
+
+.citation-list .citation-add {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  justify-items: end;
+}
+
+.citation-count {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.citation-count small {
+  color: var(--muted);
+}
+
+.citation-sources {
+  margin-top: 1rem;
+}

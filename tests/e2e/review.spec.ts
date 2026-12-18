@@ -16,7 +16,7 @@ const marked = (page: import("@playwright/test").Page) => page.evaluate(() => {
   return { text: ranges.map(String).join("|"), inPane: !!element?.closest(".review-paper") };
 });
 
-test("Review: write a review, see what Reader flags, and open each cited passage beside it (M78)", async ({ page }) => {
+test("Review: write a review, see what Reader flags, and open each cited passage beside it (M78)", async ({ page }, info) => {
   test.setTimeout(150_000);
   const dir = await mkdtemp(join(tmpdir(), "reader-review-e2e-"));
   let reader: Awaited<ReturnType<typeof startReader>> | undefined;
@@ -70,32 +70,31 @@ test("Review: write a review, see what Reader flags, and open each cited passage
     expect(sentences.some(({ issues }) => issues.some(({ code }) => code === "number-not-found"))).toBe(true);
     expect(sentences.some(({ issues }) => issues.some(({ code }) => code === "causal-wording"))).toBe(true);
 
-    // What Reader flags is shown, not hidden.
+    const flagged = [...view.review!.bottomLine, ...sentences, ...view.review!.gaps].filter(({ issues, concerns }) => issues.length || concerns.length);
+    const missingText = missing!.text.split("[@")[0].trim();
+    const cleanText = clean!.text.split("[@")[0].trim();
+
+    // Read (M83): the review alone, with no underline, warning mark or grey line about how papers were read.
+    await expect(review.getByRole("radio", { name: "Read" })).toBeChecked();
     await expect(article).toContainText("987654");
-    await expect(article.locator('.review-sentence[data-state="issue"]')).toHaveCount(sentences.filter(({ issues }) => issues.length).length + [...view.review!.bottomLine, ...view.review!.gaps].filter(({ issues }) => issues.length).length);
+    await expect(article.locator(".review-sentence[data-state]")).toHaveCount(0);
+    await expect(article.getByRole("button", { name: "Problems with this sentence" })).toHaveCount(0);
+    await expect(article).not.toContainText("Read in full:");
     await expect(article.getByRole("region", { name: "Where the evidence is thin" })).toBeVisible();
     await expect(article.getByRole("region", { name: "Bottom line" })).toBeVisible();
-    // Each section names its papers by how much of each was read.
-    const sources = article.locator(".review-section .review-sources").first();
-    await expect(sources).toContainText(/(Read in full|Shortened): [^·]*Hu et al\. 2024/);
-    await expect(sources).toContainText("Zed 2020");
     await expect(article).not.toContainText("This review answers an earlier question");
-    await expect(article).toContainText(/sentences? needs? a look/);
+    // The evidence label's reason shows on hover.
+    await expect(article.locator(".review-strength").first()).toHaveAttribute("title", "The studies differ in design and population.");
+    // Clicking a sentence in Read mode opens nothing.
+    await article.locator(".review-sentence", { hasText: missingText }).click();
+    await expect(article.getByRole("note", { name: "About this sentence" })).toHaveCount(0);
 
-    // A flagged sentence's card says why.
-    const missingText = missing!.text.split("[@")[0].trim();
-    await article.locator(".review-sentence", { hasText: missingText }).getByRole("button", { name: "Problems with this sentence" }).click();
-    const card = page.getByRole("region", { name: "This sentence" });
-    await expect(card).toContainText("Not found in the paper");
-    await expect(card).toContainText("Quote not found in the paper");
-
+    await page.screenshot({ path: info.outputPath("review-read-wide.png") });
     // A citation opens its paper beside the review, at the quoted passage.
-    const cleanText = clean!.text.split("[@")[0].trim();
     await article.locator(".review-sentence", { hasText: cleanText }).getByRole("button", { name: "Hu et al. 2024: open the cited passage" }).first().click();
     const pane = page.getByRole("region", { name: "Cited paper" });
     await expect(pane.getByRole("heading", { name: "Hu et al. 2024" })).toBeVisible();
     await expect(page.locator(".project-review")).toHaveAttribute("data-aside", "paper");
-    await expect(card).toContainText(`Page ${clean!.cites[0].quotes.find(({ pageNumber }) => pageNumber)!.pageNumber}`);
     const quoted = clean!.cites[0].quotes.find(({ found }) => found)!.text;
     const digits = /\d+(?:\.\d+)?/.exec(quoted)?.[0] ?? "";
     await expect.poll(() => marked(page), { timeout: 20_000 }).toMatchObject({ inPane: true });
@@ -111,24 +110,72 @@ test("Review: write a review, see what Reader flags, and open each cited passage
       return new Set(ranges.flatMap((range) => [...range.getClientRects()].map(({ top }) => Math.round(top)))).size;
     }), "the marked passage runs over more than one line").toBeGreaterThan(1);
 
-    // The next citation switches the paper.
-    await article.locator(".review-sentence", { hasText: missingText }).getByRole("button", { name: "Zed 2020: open the cited passage" }).click();
+    // The divider moves the paper's edge with the keyboard (and by dragging), and keeps its place.
+    const divider = page.getByRole("separator", { name: "Resize the paper" });
+    await expect(divider).toHaveAttribute("aria-valuenow", "50");
+    await divider.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(divider).toHaveAttribute("aria-valuenow", "60");
+    const box = (await divider.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 120, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    expect(Number(await divider.getAttribute("aria-valuenow"))).toBeLessThan(60);
+    await page.keyboard.press("ArrowRight");
+    const kept = await divider.getAttribute("aria-valuenow");
+
+    // Check: the sentences that need a look are underlined, counted, and stepped through.
+    await review.getByRole("radio", { name: "Check" }).check();
+    await expect(article.locator(".review-sentence[data-state]")).toHaveCount(flagged.length);
+    const stepper = review.locator(".review-stepper");
+    await expect(stepper).toContainText(`${flagged.length} sentences to check`);
+    await review.getByRole("button", { name: "Next sentence to check" }).click();
+    await expect(stepper).toContainText(`1 of ${flagged.length} to check`);
+    const note = article.getByRole("note", { name: "About this sentence" });
+    await expect(note).toHaveCount(1);
+    await expect(article.locator(".review-sentence[data-selected]")).toHaveAttribute("data-sentence", flagged[0].id);
+    await review.getByRole("button", { name: "Next sentence to check" }).click();
+    await expect(stepper).toContainText(`2 of ${flagged.length} to check`);
+    await review.getByRole("button", { name: "Previous sentence to check" }).click();
+    await expect(stepper).toContainText(`1 of ${flagged.length} to check`);
+
+    // A flagged sentence's note says why, gives each quote's page, says how Claude read the paper, and opens that paper.
+    await article.locator(".review-sentence", { hasText: missingText }).getByRole("button", { name: "Problems with this sentence" }).click();
+    await expect(note).toContainText("Quote not found in the paper");
+    await expect(note).toContainText("Not found in the paper");
+    await expect(note).toContainText(/Claude (read this paper in full|read a shortened text|saw only this paper’s table values)/);
+    await expect(pane.getByRole("heading")).toBeVisible();
+    await note.getByRole("button", { name: "Zed 2020" }).click();
     await expect(pane.getByRole("heading", { name: "Zed 2020" })).toBeVisible();
     await expect(pane).toContainText("No PDF attached.");
+    await page.screenshot({ path: info.outputPath("review-check-wide.png") });
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.screenshot({ path: info.outputPath("review-check-760.png"), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // A clean sentence opens its note too, with its quote's page.
+    await article.locator(".review-sentence", { hasText: cleanText }).locator("span").first().click();
+    await expect(note).toContainText(`Page ${clean!.cites[0].quotes.find(({ pageNumber }) => pageNumber)!.pageNumber}`);
 
     // Close returns the review to full width.
+    await note.getByRole("button", { name: "Close note" }).click();
+    await expect(note).toHaveCount(0);
     await pane.getByRole("button", { name: "Close paper" }).click();
     await expect(pane).toHaveCount(0);
-    await card.getByRole("button", { name: "Close sentence" }).click();
     await expect(page.locator(".project-review")).not.toHaveAttribute("data-aside", /./);
 
     // Opening the paper beside the review left where reading stopped as it was.
     expect(paperSchema.parse(await (await page.request.get(`${url}/api/papers/${paper.id}`)).json()).readingPosition).toBe(before);
 
-    // After a reload the review and its question are still there.
+    // After a reload the review and its question are still there, in Check mode, and the paper keeps its width.
     await page.reload();
     await expect(article).toBeVisible();
     await expect(question).toHaveValue("Does the marker predict outcomes in older adults?");
+    await expect(review.getByRole("radio", { name: "Check" })).toBeChecked();
+    await article.locator(".review-sentence", { hasText: cleanText }).getByRole("button", { name: "Hu et al. 2024: open the cited passage" }).first().click();
+    await expect(page.getByRole("separator", { name: "Resize the paper" })).toHaveAttribute("aria-valuenow", kept!);
+    await page.getByRole("region", { name: "Cited paper" }).getByRole("button", { name: "Close paper" }).click();
 
     // A new question: the review says it answers the earlier one.
     const changed = page.waitForResponse((response) => response.url().endsWith("/review/question") && response.request().method() === "PUT");

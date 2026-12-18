@@ -1,4 +1,4 @@
-/* Review (M78): the review on the left; a sentence's card and the cited paper beside it on the right. */
+/* Review (M78, M83): the review on the left; the cited paper beside it on the right, behind a divider that moves. */
 .project-review {
   display: grid;
   width: 100%;
@@ -7,12 +7,36 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.project-review[data-aside="card"] {
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+.project-review[data-aside="paper"] {
+  grid-template-columns: minmax(0, 1fr) 0.6rem minmax(0, var(--review-paper-width, 50%));
 }
 
-.project-review[data-aside="paper"] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+.review-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--line);
+  background: var(--side);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.review-divider span {
+  width: 3px;
+  height: 2.5rem;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+}
+
+.review-divider:hover span,
+.review-divider:focus-visible span {
+  opacity: 1;
+}
+
+.review-divider:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
 
 .review-main {
@@ -108,8 +132,24 @@
   gap: 0.5rem 1rem;
 }
 
-.review-look {
-  color: var(--amber);
+.review-modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.review-modes .finder-modes {
+  margin: 0;
+}
+
+.review-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
 }
 
 .review-actions {
@@ -140,6 +180,7 @@
 }
 
 .review-strength {
+  cursor: help;
   padding: 0.05rem 0.5rem;
   border-radius: 0.35rem;
   font-size: 0.75rem;
@@ -161,18 +202,6 @@
   color: var(--muted);
 }
 
-.review-strength-reason {
-  margin: 0 0 0.4rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.review-sources {
-  margin: 0 0 0.5rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
 .review-prose {
   margin: 0 0 0.75rem;
   font-size: 1rem;
@@ -181,6 +210,9 @@
 
 .review-sentence {
   border-radius: 0.2rem;
+}
+
+.review-sentence[data-checking] {
   cursor: pointer;
 }
 
@@ -244,28 +276,12 @@
   border-left: 1px solid var(--line);
 }
 
-.review-card {
-  flex: none;
-  max-height: 40%;
-  overflow: auto;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.875rem;
-}
-
-.project-review[data-aside="card"] .review-card {
-  max-height: none;
-  border-bottom: 0;
-}
-
-.review-card > header,
 .review-paper > header {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.review-card h3,
 .review-paper h3 {
   margin: 0;
   overflow: hidden;
@@ -275,40 +291,63 @@
   white-space: nowrap;
 }
 
-.review-problems {
-  margin: 0.4rem 0;
-  padding-left: 1.1rem;
+/* The note under the sentence being checked: spans shown as blocks, since it sits inside the paragraph. */
+.review-note-inline {
+  position: relative;
+  display: block;
+  margin: 0.4rem 0 0.6rem;
+  padding: 0.55rem 2.2rem 0.55rem 0.85rem;
+  border-left: 3px solid var(--blue);
+  background: var(--side);
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
-.review-problems li[data-kind="issue"] {
+.review-note-inline[data-state="issue"] {
+  border-left-color: var(--red);
+}
+
+.review-note-inline[data-state="concern"] {
+  border-left-color: var(--amber);
+}
+
+.review-note-close {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+}
+
+.review-note-line,
+.review-note-cite,
+.review-note-quote,
+.review-note-read {
+  display: block;
+}
+
+.review-note-line[data-kind="issue"] {
   color: var(--red);
 }
 
-.review-problems li[data-kind="concern"] {
+.review-note-line[data-kind="concern"] {
   color: var(--amber);
 }
 
-.review-card-cite {
-  margin-top: 0.5rem;
+.review-note-cite {
+  margin-top: 0.35rem;
 }
 
-.review-card-cite figure {
-  margin: 0.25rem 0 0.4rem;
+.review-note-quote {
+  margin: 0.2rem 0;
+  color: var(--ink);
 }
 
-.review-card-cite blockquote {
-  margin: 0;
-  padding: 0.3rem 0.5rem;
-  border-radius: 0.3rem;
-  background: var(--side);
-}
-
-.review-card-cite figcaption {
+.review-note-page,
+.review-note-read {
   color: var(--muted);
   font-size: 0.8125rem;
 }
 
-.review-card-cite figcaption[data-found="false"] {
+.review-note-page[data-found="false"] {
   color: var(--red);
 }
 
@@ -334,6 +373,10 @@
   .project-review,
   .project-review[data-aside] {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-divider {
+    display: none;
   }
 
   .review-aside {

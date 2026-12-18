@@ -8,6 +8,7 @@ import { projectDetailsSchema } from "../shared/projects";
 import type { ProjectDetails } from "../shared/projects";
 import { libraryJson, libraryRequest } from "./libraryRequest";
 import { formatCost } from "./money";
+import CitationFinder from "./CitationFinder";
 import ListFinder from "./ListFinder";
 import { showToast } from "./toasts";
 import { readUnsaved, writeUnsaved } from "./unsaved";
@@ -192,13 +193,16 @@ export default function ProjectFinder({ project, onSave, close }: { project: Pro
     wasRunning.current = running;
   }, [running, queryClient]);
   const search = state.data?.search;
-  // Search a topic, or find the papers of a pasted list (M68). The choice is kept per project.
+  // Search a topic, find the papers of a pasted list (M68), or follow the project's citations (M82). Kept per project.
   const modeKey = `project-find-mode:${project.id}`;
-  const [mode, setMode] = useState<"topic" | "list">(() => readUnsaved<string>(modeKey) === "list" ? "list" : "topic");
+  const [mode, setMode] = useState<"topic" | "list" | "citations">(() => {
+    const saved = readUnsaved<string>(modeKey);
+    return saved === "list" || saved === "citations" ? saved : "topic";
+  });
   useEffect(() => writeUnsaved(modeKey, mode), [modeKey, mode]);
   const modes = (
     <div className="finder-modes" role="radiogroup" aria-label="How to find articles">
-      {([["topic", "Search a topic"], ["list", "Find these papers"]] as const).map(([value, label]) => (
+      {([["topic", "Search a topic"], ["list", "Find these papers"], ["citations", "Follow citations"]] as const).map(([value, label]) => (
         <label key={value} data-checked={mode === value}>
           <input type="radio" name={`finder-mode-${project.id}`} checked={mode === value} onChange={() => setMode(value)} />{label}
         </label>
@@ -206,6 +210,15 @@ export default function ProjectFinder({ project, onSave, close }: { project: Pro
     </div>
   );
 
+  if (mode === "citations") {
+    return (
+      <section className="project-tab" aria-label="Find articles">
+        <button type="button" className="text-action finder-back" onClick={close}><ArrowLeft size={15} aria-hidden="true" />Project papers</button>
+        {modes}
+        <CitationFinder project={project} onSave={onSave} />
+      </section>
+    );
+  }
   if (mode === "list") {
     return (
       <section className="project-tab" aria-label="Find articles">

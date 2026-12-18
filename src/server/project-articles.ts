@@ -10,6 +10,7 @@ import {
 } from '../shared/paper-list'
 import { referenceMetadataSchema, type ReferenceMetadata } from '../shared/references'
 import { getCrossrefProvider, type CrossrefProvider } from './adapters/crossref'
+import type { OpenAlexProvider } from './adapters/openalex'
 import { getConfiguredProvider, LlmConfigurationError, LlmProviderError, type LlmProvider } from './adapters/llm'
 import { getPmcProvider, type PmcProvider } from './adapters/pmc'
 import { getPubMedProvider, type PubMedProvider } from './adapters/pubmed'
@@ -25,6 +26,7 @@ import { matchEntry, readCitationsPrompt, readCitationsReply, readCitationsSchem
 import { findReferenceMatch, upsertReference } from './reference-store'
 import { parseModelJson } from './model-text'
 import { findProject, readProjectPapers, setProjectPapers } from './project-store'
+import { registerFollowCitationRoutes } from './follow-citations'
 import { ReaderError } from './reader-error'
 import { papers } from './schema'
 import { sourceNumbers } from './verify-draft'
@@ -77,6 +79,7 @@ type Options = {
   getPmc?: () => PmcProvider | null
   getUnpaywall?: () => UnpaywallProvider | null
   getCrossref?: () => CrossrefProvider | null
+  getOpenAlex?: () => OpenAlexProvider | null
 }
 
 /** The pause before a failed lookup is tried again. */
@@ -131,7 +134,7 @@ export function registerProjectArticleRoutes(
   app: Hono, db: ReaderDatabase, dataDirectory: string,
   {
     getProvider = getConfiguredProvider, getPubMed = getPubMedProvider, getPmc = getPmcProvider, getUnpaywall = getUnpaywallProvider,
-    getCrossref = getCrossrefProvider,
+    getCrossref = getCrossrefProvider, getOpenAlex,
   }: Options = {},
 ) {
   const finding = new Map<string, typeof noWork>()
@@ -343,6 +346,16 @@ export function registerProjectArticleRoutes(
     }, { behavior: 'immediate' })
     fetchPdfs(id)
     return context.json(saved)
+  })
+
+  // Follow citations (M82): Add saves the record from the same lookups and looks for its PDF the same way.
+  registerFollowCitationRoutes(app, db, {
+    ...getOpenAlex ? { getOpenAlex } : {},
+    lookups: (signal) => {
+      const pubMed = getPubMed()
+      return pubMed ? listLookups(pubMed, getCrossref(), signal) : null
+    },
+    fetchPdfs,
   })
 
   app.get('/api/projects/:id/pdfs', (context) => context.json(pdfState(requireProject(context.req.param('id')).id)))
