@@ -843,18 +843,25 @@
   outline: 2px solid var(--blue);
 }
 
-/* A short toolbar keeps the same order in two rows. */
-@container reader (max-width: 38rem) {
-  .reader-toolbar {
-    grid-template-columns: 1fr auto;
-    row-gap: 0.25rem;
-  }
+/*
+ * When the groups do not fit in one row (measured, M85: a pane dragged narrow, or the "Page 1" button), the panels and the
+ * tools share the first row and the place in the paper takes its own row below; in a very narrow pane each group wraps too.
+ */
+.reader-toolbar[data-fit="rows"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 0.25rem;
+}
 
-  .toolbar-group:nth-child(2) {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    justify-content: center;
-  }
+.reader-toolbar[data-fit="rows"] .toolbar-group {
+  flex-wrap: wrap;
+}
+
+.reader-toolbar[data-fit="rows"] .toolbar-group:nth-child(2) {
+  order: 3;
+  flex-basis: 100%;
+  justify-content: center;
 }
 
 @media (max-width: 45rem) {

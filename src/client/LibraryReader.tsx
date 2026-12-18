@@ -6,6 +6,7 @@ import type { PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
+import { useToolbarFit } from "./toolbarFit";
 import {
   PdfHighlighter,
   PdfLoader,
@@ -354,6 +355,8 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
   const [currentPage, setCurrentPage] = useState(1);
   const [pageField, setPageField] = useState<string | null>(null);
   const findField = useRef<HTMLInputElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const toolbarFit = useToolbarFit(toolbar);
   const [sidebar, setSidebar] = useKept<"pages" | "contents" | "highlights" | "figures" | null>(`side:${paper.id}`, null);
   const [find, setFind] = useState("");
   // Find is a button until it is needed. The field stays while it holds words.
@@ -1139,7 +1142,7 @@ function LoadedReader({ document, paper, activeHighlight, onNote, onAsk, askDisa
   return (
     <>
       <div className="reader-top">
-      <div className="reader-toolbar">
+      <div className="reader-toolbar" ref={toolbar} data-fit={toolbarFit}>
         <div className="toolbar-group">
           {panelButton("pages", "Page thumbnails", LayoutGrid)}
           {panelButton("contents", "Contents", TableOfContents)}

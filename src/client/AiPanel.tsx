@@ -214,6 +214,12 @@ export default function AiPanel({ paper, active, selection, onJumpToPage }: {
   const [quoted, setQuoted] = useState<AskSelection | null>(null);
   const [chosen, setChosen] = useState(() => openConversations.get(paper.id));
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  /**
+   * The question the server has just taken, shown as being answered until the list of answers holds it (M85). A list
+   * fetched as the question was sent, or while the panel opened, can come back without it; waiting for it showed nothing.
+   */
+  const [started, setStarted] = useState<AiAnswer | null>(null);
+  const startedRef = useRef<string | null>(null);
   const api = `/api/papers/${paper.id}/ask`;
   const answersKey = paperAnswersKey(paper.id);
   const settings = useQuery({
@@ -228,15 +234,23 @@ export default function AiPanel({ paper, active, selection, onJumpToPage }: {
     enabled: active,
     retry: false,
     refetchOnMount: "always",
-    refetchInterval: ({ state }) => state.data?.some((answer) => answer.state === "pending") ? 1000 : false,
+    refetchInterval: ({ state }) => state.data?.some((answer) => answer.state === "pending")
+      || (startedRef.current && !state.data?.some(({ id }) => id === startedRef.current)) ? 1000 : false,
   });
+  const listed = !!started && !!answers.data?.some(({ id }) => id === started.id);
+  useEffect(() => {
+    if (!listed) return;
+    startedRef.current = null;
+    setStarted(null);
+  }, [listed]);
 
   const conversations = useMemo(() => {
     const groups = new Map<string, AiAnswer[]>();
-    for (const answer of answers.data ?? []) groups.set(answer.conversationId, [...groups.get(answer.conversationId) ?? [], answer]);
+    const all = started && !answers.data?.some(({ id }) => id === started.id) ? [...answers.data ?? [], started] : answers.data ?? [];
+    for (const answer of all) groups.set(answer.conversationId, [...groups.get(answer.conversationId) ?? [], answer]);
     return [...groups.entries()].map(([id, exchanges]) => ({ id, exchanges }))
       .sort((left, right) => (right.exchanges.at(-1)?.createdAt ?? "").localeCompare(left.exchanges.at(-1)?.createdAt ?? ""));
-  }, [answers.data]);
+  }, [answers.data, started]);
   const current = chosen === newChat ? undefined : conversations.find(({ id }) => id === chosen) ?? conversations[0];
   const exchanges = current?.exchanges ?? [];
   const working = exchanges.some(({ state }) => state === "pending");
@@ -257,7 +271,14 @@ export default function AiPanel({ paper, active, selection, onJumpToPage }: {
 
   const ask = useMutation({
     mutationFn: (input: AskInput) => startQuestion(api, input),
-    onSuccess: async ({ conversationId }) => {
+    onSuccess: async ({ id, conversationId }, input) => {
+      // Shown at once; the list's own copy replaces it when the server lists it.
+      startedRef.current = id;
+      setStarted({
+        id, conversationId, state: "pending", question: input.question, scope: input.scope, text: "", issues: [],
+        provider: settings.data?.provider ?? "", model: settings.data?.model ?? "", inputTokens: 0, outputTokens: 0,
+        estimated: true, costMicros: null, createdAt: new Date().toISOString(),
+      });
       openConversations.set(paper.id, conversationId);
       writeUnsaved(`question:${paper.id}`, null);
       void queryClient.invalidateQueries({ queryKey: aiActivityKey });

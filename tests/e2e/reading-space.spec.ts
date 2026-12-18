@@ -33,7 +33,8 @@ test("Find, previews, the second view, and Save stay usable when space is short"
       await expect.poll(async () => (await box(find)).width, `Find at ${width}`).toBeGreaterThanOrEqual(110);
       const [bar, end] = [await box(toolbar), await box(last)];
       expect(end.x + end.width, `Toolbar at ${width}`).toBeLessThanOrEqual(bar.x + bar.width);
-      if (width >= 1100) expect(bar.height, `Rows at ${width}`).toBeLessThan(60);
+      // One row where it fits. At 1100 px with Find open it fitted only by the zoom covering the Find field (M85); now it wraps.
+      if (width >= 1220) expect(bar.height, `Rows at ${width}`).toBeLessThan(60);
     }
 
     await find.fill("");
