@@ -17,6 +17,7 @@ import {
   type Highlight,
   type HighlightInput,
 } from "../shared/spike";
+import { replaceAddress } from "./navigation";
 
 const fixtureDocument = { url: "/api/spike/fixture.pdf", isEvalSupported: false };
 const highlightsUrl = "/api/spike/highlights";
@@ -153,7 +154,7 @@ export default function PdfReader() {
   function updateZoom(value: number) {
     const url = new URL(window.location.href);
     url.searchParams.set("zoom", String(value));
-    window.history.replaceState(null, "", url);
+    replaceAddress(url);
     setZoom(value);
   }
 

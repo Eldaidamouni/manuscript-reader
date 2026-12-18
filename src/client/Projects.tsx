@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   cslStyleSchema, manuscriptSchema, projectDetailsSchema, projectExportSchema, projectInputSchema, projectSchema,
 } from "../shared/projects";
@@ -8,7 +8,7 @@ import type { Project, ProjectDetails } from "../shared/projects";
 import Dialog from "./Dialog";
 import { EvidenceTable } from "./Evidence";
 import { libraryJson, libraryRequest } from "./libraryRequest";
-import { navigate } from "./navigation";
+import { navigate, replaceUrl } from "./navigation";
 import { OwnTextSwitch } from "./OwnTextConsent";
 import { deleteProject } from "./paperActions";
 import ProjectAsk from "./ProjectAsk";
@@ -170,12 +170,34 @@ function ExportDialog({ project, close }: { project: ProjectDetails; close: () =
 
 const tabs = { papers: "Papers", evidence: "Evidence table", review: "Review", write: "Write", ask: "Ask AI" };
 type Tab = keyof typeof tabs;
+const isTab = (value: unknown): value is Tab => typeof value === "string" && Object.hasOwn(tabs, value);
+
+/** Each project opens at the tab used last in it, in this browser or the app. */
+const lastTabKey = (projectId: string) => `reader-project-tab:${projectId}`;
+function lastTab(projectId: string) {
+  try {
+    const saved = localStorage.getItem(lastTabKey(projectId));
+    return isTab(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 function ProjectWorkspace({ project, projectKey, requestedTab }: { project: ProjectDetails; projectKey: string[]; requestedTab: string | null }) {
   const queryClient = useQueryClient();
   // Decided once, so adding the first paper does not move the reader to another tab.
   const [firstTab] = useState<Tab>(project.nodes.length || project.papers.length ? "write" : "papers");
-  const tab = requestedTab && requestedTab in tabs ? requestedTab as Tab : firstTab;
+  const named = isTab(requestedTab);
+  const tab = named ? requestedTab : lastTab(project.id) ?? firstTab;
+  useEffect(() => {
+    try {
+      localStorage.setItem(lastTabKey(project.id), tab);
+    } catch {
+      // Without storage, a project opens at its first tab.
+    }
+    // The address names the tab shown, so Back returns to it even after another tab becomes the last one used.
+    if (!named) replaceUrl(`/projects/${project.id}?tab=${tab}`);
+  }, [project.id, tab, named]);
   const remove = useMutation({ mutationFn: () => deleteProject(queryClient, project) });
   const [dialog, setDialog] = useState<"edit" | "export" | null>(null);
 

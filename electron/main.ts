@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type KeyboardEvent, type MenuItemConstructorOptions } from 'electron'
 import electronUpdater from 'electron-updater'
 
 import { LibraryInUseError } from '../src/server/library-lock'
@@ -91,6 +91,12 @@ function createWindow(url: string) {
     const items = contextMenuItems(params, (word) => window.webContents.replaceMisspelling(word))
     if (items.length) Menu.buildFromTemplate(items).popup({ window })
   })
+  // A three-finger swipe, or two with "Swipe between pages" set to two or three fingers. The page follows two-finger swipes itself.
+  // Electron names the direction from AppKit's deltaX, where positive is "left"; Chrome maps positive to Back.
+  window.on('swipe', (_event, direction) => {
+    if (direction === 'left') window.webContents.send('reader:go', 'back', 'swipe')
+    if (direction === 'right') window.webContents.send('reader:go', 'forward', 'swipe')
+  })
   window.once('ready-to-show', () => window.show())
   window.on('closed', () => { if (mainWindow === window) mainWindow = null })
   void window.loadURL(url)
@@ -168,6 +174,10 @@ function checkForUpdates(byHand: boolean) {
   autoUpdater.checkForUpdates().catch(() => undefined)
 }
 
+function goFromMenu(direction: 'back' | 'forward', event: KeyboardEvent) {
+  mainWindow?.webContents.send('reader:go', direction, event.triggeredByAccelerator ? 'key' : 'menu')
+}
+
 function buildMenu() {
   const preferences = readPreferences()
   const template: MenuItemConstructorOptions[] = [
@@ -195,6 +205,15 @@ function buildMenu() {
     { role: 'fileMenu' },
     { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    // Like Finder's Go menu. The menu shows ⌘[ and ⌘] but leaves the keys to the page (registerAccelerator: false), which
+    // moves only when the manuscript editor has not used them: a menu shortcut would reach the menu before the editor.
+    {
+      label: 'Go',
+      submenu: [
+        { label: 'Back', accelerator: 'CmdOrCtrl+[', registerAccelerator: false, click: (_item, _window, event) => goFromMenu('back', event) },
+        { label: 'Forward', accelerator: 'CmdOrCtrl+]', registerAccelerator: false, click: (_item, _window, event) => goFromMenu('forward', event) },
+      ],
+    },
     { role: 'windowMenu' },
     { role: 'help', submenu: [{ label: 'Manuscript Reader on GitHub', click: () => openOutside(repository) }] },
   ]

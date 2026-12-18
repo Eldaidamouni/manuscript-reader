@@ -193,6 +193,18 @@ function scriptedAnswer(prompt: string): string {
       };
     }) });
   }
+  if (prompt.startsWith("TASK: RANK_CITATIONS")) {
+    // Follow citations (M82): the first paper is a strong fit, the last off topic, the rest possible. One reason states a
+    // count Claude was never given, and one judgement is for a key that was not sent: Reader must drop both.
+    const keys = [...prompt.matchAll(/^KEY (c\d+)$/gm)].map(([, key]) => key);
+    return JSON.stringify({ papers: [
+      ...keys.map((key, index) => ({
+        key, fit: index === 0 ? "strong" : index === keys.length - 1 && keys.length > 1 ? "off_topic" : "possible",
+        reason: index === 1 ? "Cited by 9 of the project's papers." : "It studies the question's exposure and outcome.",
+      })),
+      { key: "c99", fit: "strong", reason: "Invented." },
+    ] });
+  }
   if (prompt.startsWith("TASK: RANK_ARTICLES")) {
     const wanted = Number(/^Requested number: (\d+)$/m.exec(prompt)?.[1]);
     const pmids = [...prompt.matchAll(/^PMID (\d+)$/gm)].map((match) => match[1]);

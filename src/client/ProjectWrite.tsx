@@ -500,7 +500,7 @@ export default function ProjectWrite({ project, onSave }: { project: ProjectDeta
 
   return (
     <div className="project-write" data-panel={evidenceFor ? "evidence" : "notes"} data-notes={fullscreen.on && !notes ? "hidden" : "shown"}>
-      <div className="project-editor">
+      <div className="project-editor" data-keep-scroll="write">
         {saver ? <Page project={project} saver={saver} onSave={onSave} findEvidence={setEvidenceFor} assist={assist} screen={screen} /> : error ? (
           <p className="reading-error" role="alert">
             {error}{" "}<button type="button" className="text-action" onClick={() => setAttempt(attempt + 1)}>Retry</button>

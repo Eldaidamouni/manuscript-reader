@@ -221,7 +221,7 @@ export default function ProjectPapers({ project, onSave }: { project: ProjectDet
 
   if (finding) return <ProjectFinder project={project} onSave={onSave} close={() => setFinding(false)} />;
   return (
-    <section className="project-tab project-drop" aria-label="Project papers" onDrop={(event) => {
+    <section className="project-tab project-drop" aria-label="Project papers" data-keep-scroll="project-papers" onDrop={(event) => {
       if (!matching || !event.dataTransfer.files.length) return;
       event.preventDefault();
       event.stopPropagation();

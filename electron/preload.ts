@@ -1,6 +1,17 @@
-// Runs in the app's window before Reader's screens. It gives them only a folder picker, nothing else of the Mac.
-import { contextBridge, ipcRenderer } from 'electron'
+// Runs in the app's window before Reader's screens. It gives them a folder picker and the Go menu, nothing else of the Mac.
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+
+type Direction = 'back' | 'forward'
+type By = 'menu' | 'key' | 'swipe'
 
 contextBridge.exposeInMainWorld('readerApp', {
   chooseFolder: (): Promise<string | null> => ipcRenderer.invoke('reader:choose-folder'),
+  /** Back or Forward from the Go menu, its keys, or a swipe on the trackpad. The page decides whether to move. */
+  onGo: (listener: (direction: Direction, by: By) => void) => {
+    const heard = (_event: IpcRendererEvent, direction: unknown, by: unknown) => {
+      if ((direction === 'back' || direction === 'forward') && (by === 'menu' || by === 'key' || by === 'swipe')) listener(direction, by)
+    }
+    ipcRenderer.on('reader:go', heard)
+    return () => { ipcRenderer.removeListener('reader:go', heard) }
+  },
 })

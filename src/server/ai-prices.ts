@@ -28,6 +28,8 @@ const configSchema = z.object({
     review_section: taskSchema,
     review_critique: taskSchema,
     review_summary: taskSchema,
+    /** Follow citations (M82): judge the cited papers' fit to a question from their titles and abstracts. */
+    rank_citations: taskSchema,
   }),
   models: z.array(z.object({
     id: z.string(), name: z.string(), offered: z.boolean(), ...rate,

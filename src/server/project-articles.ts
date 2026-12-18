@@ -351,6 +351,7 @@ export function registerProjectArticleRoutes(
   // Follow citations (M82): Add saves the record from the same lookups and looks for its PDF the same way.
   registerFollowCitationRoutes(app, db, {
     ...getOpenAlex ? { getOpenAlex } : {},
+    getProvider,
     lookups: (signal) => {
       const pubMed = getPubMed()
       return pubMed ? listLookups(pubMed, getCrossref(), signal) : null

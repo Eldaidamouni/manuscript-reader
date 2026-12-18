@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChartColumn, CircleUser, FileText, Folder, House, Library as LibraryIcon, NotebookPen, PanelLeft, Plus, Search, Settings, Telescope,
+  ChartColumn, ChevronLeft, ChevronRight, CircleUser, FileText, Folder, House, Library as LibraryIcon, NotebookPen, PanelLeft, Plus, Search, Settings, Telescope,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { aiSettingsSchema } from "../shared/ai";
@@ -13,7 +13,7 @@ import { aiSettingsKey } from "./aiRequest";
 import Dialog from "./Dialog";
 import { libraryRequest } from "./libraryRequest";
 import { formatCost } from "./money";
-import { navigate } from "./navigation";
+import { go, navigate, useBackForward } from "./navigation";
 import { MatchText, placeName, placeUrl, shortLead, usePaperMatches } from "./paperMatches";
 import { newTabEvent, usePaperTabs } from "./openTabs";
 import Palette, { papersQuery, type Choice } from "./Palette";
@@ -79,6 +79,7 @@ export default function Shell({ path, children }: { path: string; children: Reac
   const [openForNow, setOpenForNow] = useState(false);
   const collapsed = temporary ? !openForNow : preference === "collapsed";
   const account = useAccount();
+  const steps = useBackForward();
   const [dialog, setDialog] = useState<{ kind: "search"; newTab?: boolean } | { kind: "add"; files?: File[]; error?: string } | null>(null);
   const papers = useQuery(papersQuery(""));
   const projects = useQuery({
@@ -146,7 +147,15 @@ export default function Shell({ path, children }: { path: string; children: Reac
       <aside className="sidebar" aria-label="Reader">
         <div className="sidebar-top">
           <a className="wordmark" href="/" aria-label="Reader home"><span className="wordmark-icon" aria-hidden="true" /><span className="sidebar-text">Reader</span></a>
-          <button type="button" className="icon-action" onClick={toggle} aria-expanded={!collapsed}
+          <div className="back-forward">
+            <button type="button" className="icon-action" aria-label="Back" title="Back (⌘[)" disabled={!steps.back} onClick={() => go("back")}>
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <button type="button" className="icon-action" aria-label="Forward" title="Forward (⌘])" disabled={!steps.forward} onClick={() => go("forward")}>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <button type="button" className="icon-action sidebar-toggle" onClick={toggle} aria-expanded={!collapsed}
             aria-label={collapsed ? "Show sidebar" : "Hide sidebar"} title={collapsed ? "Show sidebar" : "Hide sidebar"}>
             <PanelLeft size={18} />
           </button>

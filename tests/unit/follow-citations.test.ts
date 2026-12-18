@@ -9,6 +9,11 @@ import type { PubMedRecord } from '../../src/shared/literature'
 import { projectDetailsSchema, projectSchema } from '../../src/shared/projects'
 import { OpenAlexLimitError, type OpenAlexProvider, type OpenAlexWork } from '../../src/server/adapters/openalex'
 import type { PubMedProvider } from '../../src/server/adapters/pubmed'
+import { fakeLlm } from '../../src/server/adapters/llm/fake'
+import type { LlmProvider, LlmStreamInput } from '../../src/server/adapters/llm'
+import { aiOperations, pages, papers } from '../../src/server/schema'
+import { eq } from 'drizzle-orm'
+import { ulid } from 'ulid'
 import { createApp } from '../../src/server/app'
 import { openDatabase } from '../../src/server/database'
 
@@ -17,7 +22,7 @@ const work = (id: string, changes: Partial<OpenAlexWork> = {}): OpenAlexWork => 
   id, pmid: null, doi: null, title: `Study ${id}`, year: 2015, journal: 'Journal of Example Cardiology', firstAuthor: 'Ann Zed', abstract: null, ...changes,
 })
 const x = work('W10', { pmid: '10000010', doi: '10.5555/x', title: 'Troponin and incident heart failure in older adults', year: 2012 })
-const y = work('W11', { doi: '10.5555/y', title: 'A registry of heart failure admissions' })
+const y = work('W11', { doi: '10.5555/y', title: 'A registry of heart failure admissions', abstract: 'Admissions for heart failure fell by 12% over ten years.' })
 // The same paper as Y under a second OpenAlex id: one candidate.
 const yAgain = work('W12', { doi: '10.5555/y', pmid: '10000012', title: 'A registry of heart failure admissions' })
 const z = work('W13', { title: 'A conference abstract without identifiers' })
@@ -52,17 +57,32 @@ const pubMedRecord = (changes: Partial<PubMedRecord>): PubMedRecord => ({
   doi: '10.5555/x', pmcid: null, volume: '12', issue: '3', pages: '100-109', journalAbbrev: 'J Ex Cardiol', publicationTypes: [], ...changes,
 })
 
+/** The fake Claude, priced as Claude Opus, with every request recorded. */
+function claude() {
+  const fake = fakeLlm('fake-rank', 16_000)
+  const inputs: LlmStreamInput[] = []
+  const provider: LlmProvider = {
+    name: 'anthropic', model: 'claude-opus-5-5', baseUrl: new URL('https://api.anthropic.com'), maxOutputTokens: 16_000,
+    stream: (input) => { inputs.push(input); return fake.stream(input) },
+  }
+  return { provider, inputs }
+}
+
 async function withApp(provider: () => OpenAlexProvider | null, run: (tools: {
   call: (method: string, path: string, body?: unknown) => Promise<Response>; projectId: string; ids: Record<string, string>
-}) => Promise<void>) {
+  db: ReturnType<typeof openDatabase>['db']
+}) => Promise<void>, llm: () => LlmProvider | null = () => null) {
   const directory = await mkdtemp(join(tmpdir(), 'reader-m82-'))
   const { db, close } = openDatabase(directory)
   try {
     const pubMed: PubMedProvider = {
       search: async () => [], count: async () => 0, page: async () => ({ total: 0, next: 0, records: [] }), similar: async () => [],
-      byPmid: async (pmid) => pmid === '10000010' ? pubMedRecord({}) : null,
+      byPmid: async (pmid) => pmid === '10000010' ? pubMedRecord({})
+        : pmid === '30000001' ? pubMedRecord({ pmid, title: 'A new trial of an old drug in heart failure', doi: '10.5555/new', year: 2019 })
+        : pmid === '10000012' ? pubMedRecord({ pmid, title: 'A registry of heart failure admissions', doi: '10.5555/y', year: 2015 })
+        : pmid === '20000002' ? pubMedRecord({ pmid, title: 'Study B', doi: '10.5555/b', year: 2020 }) : null,
     }
-    const app = createApp(db, directory, { getOpenAlex: provider, getPubMed: () => pubMed, getCrossref: () => null, getUnpaywall: () => null, getPmc: () => null })
+    const app = createApp(db, directory, { getOpenAlex: provider, getProvider: llm, getPubMed: () => pubMed, getCrossref: () => null, getUnpaywall: () => null, getPmc: () => null })
     const origin = 'http://127.0.0.1'
     const call = async (method: string, path: string, body?: unknown) => app.request(origin + path, {
       method, headers: { 'Content-Type': 'application/json', Origin: origin }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -73,7 +93,7 @@ async function withApp(provider: () => OpenAlexProvider | null, run: (tools: {
     })).json()).id
     const ids = { a: await add('Study A', '10.5555/a', null), b: await add('Study B', '10.5555/b', '20000002'), c: await add('Study C', null, '20000003') }
     await call('PUT', `/api/projects/${project.id}/papers`, { paperIds: Object.values(ids) })
-    await run({ call, projectId: project.id, ids })
+    await run({ call, projectId: project.id, ids, db })
   } finally {
     close()
     await rm(directory, { recursive: true, force: true })
@@ -165,4 +185,111 @@ it('needs papers in the project, and answers 404 for another project (M82)', asy
     expect((await call('POST', `/api/projects/${projectId}/citations`)).status).toBe(422)
     expect((await call('GET', '/api/projects/01ARZ3NDEKTSV4RRFFQ69G5FAV/citations')).status).toBe(404)
   })
+})
+
+it('ranks the most cited papers by fit to a question, from their abstracts, with the price first and nothing invented kept (M82)', async () => {
+  const { provider } = openAlex()
+  const { provider: llm, inputs } = claude()
+  await withApp(() => provider, async ({ call, projectId, db }) => {
+    const followedState = await followed(call, projectId)
+    // X has no OpenAlex abstract but a PMID (PubMed has one); Y has one; Z has neither, so Claude would judge 2.
+    expect(followedState.rank).toMatchObject({ papers: 2 })
+    expect(followedState.rank?.costMicros).toBeGreaterThan(0)
+    expect((await call('POST', `/api/projects/${projectId}/citations/rank`, { question: '' })).status).toBe(400)
+    expect((await call('POST', `/api/projects/${projectId}/citations/rank`, { question: 'Does troponin predict heart failure?' })).status).toBe(202)
+    await expect.poll(async () => citationStateSchema.parse(await (await call('GET', `/api/projects/${projectId}/citations`)).json()).running).toBe(false)
+    const state = citationStateSchema.parse(await (await call('GET', `/api/projects/${projectId}/citations`)).json())
+    expect(state.error).toBeNull()
+    expect(state.result?.rankedFor).toBe('Does troponin predict heart failure?')
+    const byKey = new Map(state.result!.candidates.map((candidate) => [candidate.key, candidate]))
+    expect(byKey.get('pmid:10000010')).toMatchObject({ fit: 'strong', reason: "It studies the question's exposure and outcome." })
+    // Its reason stated a count Claude was never given: the fit stays, the reason goes.
+    expect(byKey.get('doi:10.5555/y')).toMatchObject({ fit: 'off_topic', reason: null })
+    // Without an abstract there is nothing to judge.
+    expect(byKey.get('openalex:W13')).toMatchObject({ fit: null, reason: null })
+    // The invented key c99 changed nothing; the counts are Reader's.
+    expect(state.result!.candidates.map(({ citedBy }) => citedBy.length)).toEqual(followedState.result!.candidates.map(({ citedBy }) => citedBy.length))
+    // Claude saw the question, titles and abstracts: no counts, no project paper.
+    expect(inputs).toHaveLength(1)
+    const sent = inputs[0].prompt
+    expect(sent).toContain('Does troponin predict heart failure?')
+    expect(sent).toContain('An abstract.')
+    expect(sent).toContain('Admissions for heart failure fell by 12% over ten years.')
+    expect(sent).not.toMatch(/cited by|Study A|Study B|Cole/i)
+    expect(db.select().from(aiOperations).all().map(({ task }) => task)).toEqual(['rank_citations'])
+  }, () => llm)
+})
+
+it('refuses to rank before following, or without a Claude key (M82)', async () => {
+  const { provider } = openAlex()
+  await withApp(() => provider, async ({ call, projectId }) => {
+    expect((await call('POST', `/api/projects/${projectId}/citations/rank`, { question: 'Q' })).status).toBe(409)
+    const state = await followed(call, projectId)
+    expect(state.rank?.costMicros ?? null).toBeNull()
+    expect((await call('POST', `/api/projects/${projectId}/citations/rank`, { question: 'Q' })).status).toBe(503)
+  })
+})
+
+/** Study C's PDF prints five references where OpenAlex lists one. */
+const pdfReferences = [
+  'References',
+  '1. Zed A. Troponin and incident heart failure in older adults. J Ex Cardiol. 2012;3:1-9. PMID: 10000010',
+  '2. New N. A new trial of an old drug in heart failure. Heart. 2019;4:2-8. PMID: 30000001',
+  '3. Lee M. A cohort of older adults followed for twenty years. Heart. 2018;1:1-9.',
+  '4. Cole C. Study B. Heart. 2022;5:3-7. PMID: 20000002',
+  '5. Yi B. A registry of heart failure admissions. Registry J. 2015;6:4-6. PMID: 10000012',
+].join('\n')
+
+it('reads the PDF list of a paper OpenAlex is short of, only when asked, and counts what it finds (M82)', async () => {
+  const { provider } = openAlex()
+  const { provider: llm, inputs } = claude()
+  await withApp(() => provider, async ({ call, projectId, ids, db }) => {
+    const now = new Date()
+    db.insert(pages).values([
+      { id: ulid(), paperId: ids.c, pageNumber: 1, text: 'Study C\nMethods. A cohort was followed.', createdAt: now, updatedAt: now },
+      { id: ulid(), paperId: ids.c, pageNumber: 2, text: pdfReferences, createdAt: now, updatedAt: now },
+    ]).run()
+    db.update(papers).set({ hasTextLayer: true, pageCount: 2, aiPolicy: 'cloud_ok' }).where(eq(papers.id, ids.c)).run()
+
+    const before = await followed(call, projectId)
+    // Reading the list is free and asks nothing: entry 1 is a title OpenAlex gave, so 4 entries would go, 1 of them to Claude.
+    expect(new Map(before.result!.sources.map(({ paperId, pdf }) => [paperId, pdf]))).toEqual(new Map([[ids.a, null], [ids.b, null], [ids.c, { entries: 5, matched: null }]]))
+    expect(before.fill).toMatchObject({ papers: 1, entries: 4, reading: 1, leftOut: [] })
+    expect(before.fill?.costMicros).toBeGreaterThan(0)
+    expect(inputs).toHaveLength(0)
+
+    expect((await call('POST', `/api/projects/${projectId}/citations/fill`)).status).toBe(202)
+    await expect.poll(async () => citationStateSchema.parse(await (await call('GET', `/api/projects/${projectId}/citations`)).json()).running).toBe(false)
+    const after = citationStateSchema.parse(await (await call('GET', `/api/projects/${projectId}/citations`)).json())
+    expect(after.error).toBeNull()
+    const byKey = new Map(after.result!.candidates.map((candidate) => [candidate.key, candidate]))
+    // Y (PMID 10000012) is now cited by C too; the new trial is a new candidate; Study B is a project paper.
+    expect([...byKey.get('doi:10.5555/y')!.citedBy].sort()).toEqual([ids.a, ids.b, ids.c].sort())
+    expect(byKey.get('pmid:30000001')).toMatchObject({ citedBy: [ids.c], canAdd: true, title: 'A new trial of an old drug in heart failure' })
+    expect(byKey.has('pmid:20000002')).toBe(false)
+    expect(after.result!.sources.find(({ paperId }) => paperId === ids.c)?.pdf).toEqual({ entries: 5, matched: 3 })
+    // Only the entry without an identifier went to Claude, once; the fill-in is done.
+    expect(inputs).toHaveLength(1)
+    expect(inputs[0].prompt).toContain('A cohort of older adults followed for twenty years')
+    expect(inputs[0].prompt).not.toContain('PMID')
+    expect(db.select().from(aiOperations).all().map(({ task }) => task)).toEqual(['read_references'])
+    expect(after.fill).toBeNull()
+  }, () => llm)
+})
+
+it("keeps a paper's list from Claude when its AI access forbids it, and still looks up its DOIs and PMIDs (M82)", async () => {
+  const { provider } = openAlex()
+  const { provider: llm, inputs } = claude()
+  await withApp(() => provider, async ({ call, projectId, ids, db }) => {
+    const now = new Date()
+    db.insert(pages).values({ id: ulid(), paperId: ids.c, pageNumber: 1, text: pdfReferences, createdAt: now, updatedAt: now }).run()
+    db.update(papers).set({ hasTextLayer: true, pageCount: 1, aiPolicy: 'no_ai' }).where(eq(papers.id, ids.c)).run()
+    const before = await followed(call, projectId)
+    expect(before.fill).toMatchObject({ papers: 1, reading: 0, leftOut: ['Cole 2020'] })
+    expect((await call('POST', `/api/projects/${projectId}/citations/fill`)).status).toBe(202)
+    await expect.poll(async () => citationStateSchema.parse(await (await call('GET', `/api/projects/${projectId}/citations`)).json()).running).toBe(false)
+    const after = citationStateSchema.parse(await (await call('GET', `/api/projects/${projectId}/citations`)).json())
+    expect(after.result!.candidates.some(({ key }) => key === 'pmid:30000001')).toBe(true)
+    expect(inputs).toHaveLength(0)
+  }, () => llm)
 })

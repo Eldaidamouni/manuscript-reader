@@ -566,7 +566,7 @@ export function EvidenceTable({ projectId }: { projectId: string }) {
         <div className="empty-state"><h2>No papers here yet</h2><p>Add papers to this project to compare them.</p></div>
       )}
       {rows.length > 0 && (
-        <div className="evidence-scroll" role="region" aria-label="Evidence table" tabIndex={0}>
+        <div className="evidence-scroll" role="region" aria-label="Evidence table" tabIndex={0} data-keep-scroll="evidence-table">
           <table className="evidence-table">
             <thead><tr><th scope="col">Study</th>{columns.map((key) => <th scope="col" key={key} data-column={key}>{evidenceColumns[key]}</th>)}</tr></thead>
             <tbody>

@@ -185,6 +185,27 @@ kbd {
   padding-left: 0.375rem;
 }
 
+/* Back and Forward sit before the sidebar button, and under it when the sidebar is narrow. */
+.back-forward {
+  display: flex;
+  margin-left: auto;
+}
+
+.app[data-collapsed="true"] .sidebar-top {
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.app[data-collapsed="true"] .sidebar-toggle {
+  order: -1;
+  margin-bottom: 0.25rem;
+}
+
+.app[data-collapsed="true"] .back-forward {
+  flex-direction: column;
+  margin-left: 0;
+}
+
 .wordmark {
   display: inline-flex;
   align-items: center;

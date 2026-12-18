@@ -301,7 +301,7 @@ export default function ProjectReview({ project }: { project: ProjectDetails }) 
   return (
     <div className="project-review" ref={layout} data-aside={open ? "paper" : undefined}
       style={open ? { "--review-paper-width": `${paperWidth}%` } as React.CSSProperties : undefined}>
-      <div className="review-main" role="region" aria-label="Review">
+      <div className="review-main" role="region" aria-label="Review" data-keep-scroll="review">
         {view.isPending && <p role="status">Loading…</p>}
         {view.isError && <p role="alert" className="reading-error">{view.error.message}</p>}
         {data && (

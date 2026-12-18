@@ -23,6 +23,8 @@ const featureLabels: Record<string, string> = {
   'review-critique': 'Review: second reading',
   'review-summary': 'Review: bottom line',
   rank_articles: 'Ranking articles for a project',
+  rank_citations: 'Ranking cited papers',
+  read_references: 'Reading reference lists',
   evidence_query: 'Stronger-evidence searches',
   rank_stronger_evidence: 'Ranking stronger evidence',
   read_citations: 'Reading pasted citations',

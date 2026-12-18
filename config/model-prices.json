@@ -11,7 +11,8 @@
     "review_plan": { "maxOutputTokens": 8000, "expectedOutputTokens": 8000 },
     "review_section": { "maxOutputTokens": 16000, "expectedOutputTokens": 16000 },
     "review_critique": { "maxOutputTokens": 16000, "expectedOutputTokens": 16000 },
-    "review_summary": { "maxOutputTokens": 8000, "expectedOutputTokens": 8000 }
+    "review_summary": { "maxOutputTokens": 8000, "expectedOutputTokens": 8000 },
+    "rank_citations": { "maxOutputTokens": 8000, "effort": "low", "expectedOutputTokens": 3000 }
   },
   "models": [
     { "id": "claude-opus-5-5", "name": "Claude Opus 5.5", "offered": true, "input": 4, "cacheRead": 0.2, "output": 20 },

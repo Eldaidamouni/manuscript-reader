@@ -8,7 +8,7 @@ import Home from "./Home";
 import Library from "./Library";
 import { useReaderShortcuts } from "./keyboard";
 import { fetchReader } from "./libraryRequest";
-import { redirect, useReaderLocation } from "./navigation";
+import { redirect, replaceAddress, useBackForwardControls, useReaderLocation } from "./navigation";
 import PaperTabs from "./PaperTabs";
 import Shell from "./Shell";
 import { followTheme } from "./theme";
@@ -55,7 +55,7 @@ class ReaderErrorBoundary extends Component<{ children: ReactNode }, { failed: b
 }
 
 // The Library was the first page before M36. Its old addresses carry filters, and Home has none.
-if (window.location.pathname === "/" && window.location.search) window.history.replaceState(null, "", `/library${window.location.search}`);
+if (window.location.pathname === "/" && window.location.search) replaceAddress(`/library${window.location.search}`);
 
 /** The evidence table had its own screen before M45. It now lives in each project. */
 function evidenceAddress(search: string) {
@@ -63,11 +63,12 @@ function evidenceAddress(search: string) {
   return projectId && /^[A-Z0-9]{26}$/i.test(projectId) ? `/projects/${projectId}?tab=evidence` : "/projects";
 }
 const oldEvidence = (path: string) => path.replace(/\/$/, "") === "/evidence";
-if (oldEvidence(window.location.pathname)) window.history.replaceState(null, "", evidenceAddress(window.location.search));
+if (oldEvidence(window.location.pathname)) replaceAddress(evidenceAddress(window.location.search));
 
 function App() {
   useReaderShortcuts();
-  const { path, search, visit } = useReaderLocation();
+  useBackForwardControls();
+  const { path, search, visit, returned } = useReaderLocation();
   const paperId = /^\/paper\/([A-Z0-9]{26})$/i.exec(path)?.[1];
   const projectId = /^\/projects\/([A-Z0-9]{26})$/i.exec(path)?.[1];
   // Back, or a remembered place, can still lead to the old address.
@@ -84,14 +85,16 @@ function App() {
 
   // Any other address, such as /references, belongs to the Library.
   let screen = path === "/" ? <Home /> : <Library key={visit} />;
+  // Back or Forward to a paper returns to where reading stopped, not to the passage its link asked for.
+  const asked = new URLSearchParams(returned ? "" : search);
   if (paperId) screen = (
     <div className="paper-screen">
       <PaperTabs paperId={paperId} />
       <PaperWorkspace key={paperId} paperId={paperId} openChat={new URLSearchParams(search).has("chat") ? visit : undefined}
-        openPage={Number(new URLSearchParams(search).get("page")) || undefined}
-        openWords={new URLSearchParams(search).get("words") ?? undefined} visit={visit}
-        openEvidence={new URLSearchParams(search).get("evidence") ?? undefined}
-        openHighlight={new URLSearchParams(search).get("highlight") ?? undefined} />
+        openPage={Number(asked.get("page")) || undefined}
+        openWords={asked.get("words") ?? undefined} visit={visit}
+        openEvidence={asked.get("evidence") ?? undefined}
+        openHighlight={asked.get("highlight") ?? undefined} />
     </div>
   );
   if (path === "/notes") screen = <Notes key={visit} />;

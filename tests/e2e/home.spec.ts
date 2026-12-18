@@ -105,7 +105,8 @@ test("Home leads back to reading, notes, projects, and what is left to finish", 
     await expect(reading).toHaveCount(1);
     await drawn();
     await region("Projects").getByRole("link", { name: /Review/ }).click();
-    await expect(page).toHaveURL(`${url}/projects/${project.id}`);
+    // The project opens at its first tab, which its address then names.
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}\\?tab=(papers|write)$`));
     // Leaving while a screen still loads is an error in WebKit, so wait for it.
     await expect(page.getByRole("heading", { name: "Review" }).first()).toBeVisible();
 

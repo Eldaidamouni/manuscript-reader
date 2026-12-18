@@ -10,7 +10,7 @@ test("follow a project's citations: counts, Show all, and Add once (M82)", async
   const dir = await mkdtemp(join(tmpdir(), "reader-citations-e2e-"));
   let reader: Awaited<ReturnType<typeof startReader>> | undefined;
   try {
-    reader = await startReader(dir, { LITERATURE_PROVIDER: "fake", REFERENCES_PROVIDER: "fake" });
+    reader = await startReader(dir, { LITERATURE_PROVIDER: "fake", REFERENCES_PROVIDER: "fake", LLM_PROVIDER: "fake" });
     const { url } = reader;
     const post = async (path: string, data: unknown) => (await page.request.post(url + path, { headers: { Origin: url }, data })).json();
     const project = projectSchema.parse(await post("/api/projects", { name: "Review", targetJournal: null, cslStyle: "ama" }));
@@ -26,7 +26,7 @@ test("follow a project's citations: counts, Show all, and Add once (M82)", async
     await page.goto(`${url}/projects/${project.id}?tab=papers`);
     await page.getByRole("button", { name: "Find articles" }).click();
     await page.getByRole("radio", { name: "Follow citations" }).check();
-    await expect(page.getByText("It sends each paper’s DOI or PMID, nothing else. Claude is not used.")).toBeVisible();
+    await expect(page.getByText("It sends each paper’s DOI or PMID, nothing else. Claude is used only if you ask it to rank them.")).toBeVisible();
     await page.getByRole("button", { name: "Find what these 3 papers cite" }).click();
 
     const list = page.getByRole("list", { name: "Papers cited by this project's papers" });
@@ -49,6 +49,16 @@ test("follow a project's citations: counts, Show all, and Add once (M82)", async
     await page.screenshot({ path: info.outputPath("follow-citations-wide.png"), fullPage: true });
     await page.setViewportSize({ width: 760, height: 900 });
     await page.screenshot({ path: info.outputPath("follow-citations-760.png"), fullPage: true });
+    // Rank by fit: the question is the owner's to type; the price is on the button.
+    const ask = page.getByRole("textbox", { name: "Rank by fit to" });
+    await ask.fill("Does troponin predict heart failure?");
+    await page.getByRole("button", { name: /^Rank \d+ papers? by fit \(about \$/ }).click();
+    await expect(page.getByRole("textbox", { name: "Ranked by fit to" })).toHaveValue("Does troponin predict heart failure?", { timeout: 15_000 });
+    await expect(list.getByRole("listitem").first()).toContainText("Strong fit");
+    await expect(list).not.toContainText("Cited by 9 of the project's papers.");
+    await page.screenshot({ path: info.outputPath("follow-citations-ranked-760.png"), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: info.outputPath("follow-citations-ranked-wide.png"), fullPage: true });
     const beta = list.getByRole("listitem").filter({ hasText: "Beta fixture trial of blood pressure targets" });
     await beta.getByRole("button", { name: "Add" }).click();
     await expect(beta).toContainText("In this project");

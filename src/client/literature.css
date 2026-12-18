@@ -579,3 +579,51 @@
 .citation-sources {
   margin-top: 1rem;
 }
+.citation-fit {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+}
+
+.citation-fit-label {
+  margin-right: 0.25rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.citation-fit-label[data-fit="strong"] {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.citation-fit-label[data-fit="possible"] {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.citation-fit-label[data-fit="off_topic"] {
+  background: var(--side);
+  color: var(--muted);
+}
+
+.citation-rank {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  margin: 0.75rem 0 0;
+}
+
+.citation-rank .form-field {
+  width: 100%;
+}
+.citation-fill {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+  margin: 0.75rem 0 0;
+}
+
+.citation-fill .help-text {
+  margin: 0;
+}
