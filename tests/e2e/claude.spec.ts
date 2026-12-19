@@ -66,7 +66,9 @@ test("connect Claude, import a Word file, ask about it, and see the cost", async
     await page.screenshot({ path: info.outputPath("ask.png") });
     await expect(answering).toBeVisible();
 
-    await page.getByRole("link", { name: "Usage", exact: true }).click();
+    // Usage is in Settings' "AI and usage" tab since M86; its details open on request.
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: /^Show details/ }).click();
     late = false;
     await expect(answering).toHaveCount(0);
     // An answer that was already read is not announced again, where the notice could cover a button.

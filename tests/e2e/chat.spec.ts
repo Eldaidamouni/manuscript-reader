@@ -72,7 +72,7 @@ test("chat keeps answering on other screens, remembers the conversation, collaps
     expect(all[2].conversationId).not.toBe(all[0].conversationId);
 
     // The unsent question and both conversations remain available.
-    await page.getByRole("link", { name: "Usage", exact: true }).click();
+    await page.getByRole("link", { name: "Notes", exact: true }).click();
     await page.goBack();
     await tab.click();
     await expect(question).toHaveValue("Slowly start something else.");

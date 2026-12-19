@@ -35,7 +35,7 @@ export function reserveBudget(
   if (monthlyCostCapMicros !== null) {
     if (cost === null) throw new AiBudgetError('Reader has no price for this model, so it cannot apply your monthly dollar limit.')
     if (spent + cost > monthlyCostCapMicros) {
-      throw new AiBudgetError('This request could exceed your monthly dollar limit. Raise the limit on the Usage page to continue.')
+      throw new AiBudgetError('This request could exceed your monthly dollar limit. Raise the limit in Settings, under AI and usage, to continue.')
     }
   }
   return { inputTokens, outputTokens, costMicros: cost }

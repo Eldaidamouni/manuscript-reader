@@ -28,7 +28,9 @@ test("Usage shows the costliest papers and latest requests first, with limits ne
     reader = await startReader(dir);
     await page.route(/\/api\/usage\?month=/, (route) => route.fulfill({ json: busyMonth(new URL(route.request().url()).searchParams.get("month")!) }));
     await page.setViewportSize({ width: 1280, height: 800 });
+    // The old address opens Settings' "AI and usage" tab with the details shown (M86).
     await page.goto(`${reader.url}/usage`);
+    await expect(page).toHaveURL(`${reader.url}/settings?tab=ai&usage=details`);
     const region = (name: string) => page.getByRole("region", { name, exact: true });
 
     // Limits come right after the month's total, before the long lists.
@@ -44,8 +46,8 @@ test("Usage shows the costliest papers and latest requests first, with limits ne
     await expect(requests.locator("tbody tr")).toHaveCount(10);
     await expect(requests.locator("tbody tr").first()).toContainText("Request title 1");
 
-    // The page is about two screens until the owner asks for more.
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(800 * 2.6);
+    // Usage is about two screens until the owner asks for more (inside Settings since M86, so its own part is measured).
+    expect((await region("Usage").boundingBox())!.height).toBeLessThan(800 * 2.6);
 
     await papers.getByRole("button", { name: "Show all 33 papers" }).click();
     await expect(papers.getByRole("listitem")).toHaveCount(33);

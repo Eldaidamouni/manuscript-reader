@@ -52,11 +52,14 @@ test("Claude, PubMed, and the theme work in the app", async () => {
     await expect(claude.getByRole("status")).toContainText("The key works");
     await claude.getByRole("button", { name: "Save", exact: true }).click();
     await expect(claude.getByText("Connected", { exact: true })).toBeVisible();
-    const pubmedSettings = page.getByRole("region", { name: "PubMed and free PDFs" });
-    await pubmedSettings.getByLabel("Your email").fill("reader@example.test");
+    // Settings is in tabs since M86.
+    await page.goto(origin + "/settings?tab=literature");
+    const pubmedSettings = page.getByRole("region", { name: "Your email" });
+    await pubmedSettings.getByLabel("Email for PubMed and free PDFs").fill("reader@example.test");
     await pubmedSettings.getByRole("button", { name: "Save email" }).click();
     await expect(pubmedSettings.getByText("Saved. You can search PubMed.")).toBeVisible();
 
+    await page.goto(origin + "/settings?tab=keys");
     await page.getByRole("radiogroup", { name: "Theme" }).getByText("Dark", { exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
@@ -102,18 +105,18 @@ test("an NCBI key, a Crossref email, and a local model are set in the app's Sett
     app = launched.app;
     const { page, origin } = launched;
 
-    await page.goto(origin + "/settings");
-    const pubmedSettings = page.getByRole("region", { name: "PubMed and free PDFs" });
-    await pubmedSettings.getByLabel("Your email").fill("reader@example.test");
+    // Settings is in tabs since M86; one email goes to Crossref too when its box is ticked.
+    await page.goto(origin + "/settings?tab=literature");
+    const pubmedSettings = page.getByRole("region", { name: "Your email" });
+    await pubmedSettings.getByLabel("Email for PubMed and free PDFs").fill("reader@example.test");
+    await pubmedSettings.getByRole("checkbox", { name: /Give it to Crossref too/ }).check();
     await pubmedSettings.getByRole("button", { name: "Save email" }).click();
     await expect(pubmedSettings.getByText("Saved. You can search PubMed.")).toBeVisible();
-    await pubmedSettings.getByLabel("NCBI API key (optional)").fill(ncbiKey);
-    await pubmedSettings.getByRole("button", { name: "Save key" }).click();
-    await expect(pubmedSettings.getByText(/Key saved/)).toBeVisible();
-    const crossrefSettings = page.getByRole("region", { name: "Crossref" });
-    await crossrefSettings.getByLabel("Your email").fill("reader@example.test");
-    await crossrefSettings.getByRole("button", { name: "Save email" }).click();
-    await expect(crossrefSettings.getByText("Saved.", { exact: true })).toBeVisible();
+    const ncbiSettings = page.getByRole("region", { name: "NCBI key" });
+    await ncbiSettings.getByLabel("NCBI API key (optional)").fill(ncbiKey);
+    await ncbiSettings.getByRole("button", { name: "Save key" }).click();
+    await expect(ncbiSettings.getByText(/Key saved/)).toBeVisible();
+    await page.goto(origin + "/settings?tab=ai");
     const local = page.getByRole("region", { name: "Local AI model" });
     await local.getByLabel("Address").fill(model.url + "v1");
     await local.getByRole("button", { name: "Find models" }).click();
@@ -202,7 +205,7 @@ test("drop, copy, evidence exports, the weekly archive, and restore work in the 
   await app.evaluate(({ dialog }, chosen) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
   }, folder);
-  await page.goto(origin + "/settings");
+  await page.goto(origin + "/settings?tab=data");
   const storage = page.getByRole("region", { name: "Storage" });
   await storage.getByRole("button", { name: "Choose archive folder" }).click();
   await expect(storage.getByText("Archive folder saved.")).toBeVisible();
@@ -219,7 +222,7 @@ test("drop, copy, evidence exports, the weekly archive, and restore work in the 
 
   const second = await launchApp(root, { library: "restored", env: offline() });
   app = second.app;
-  await second.page.goto(second.origin + "/settings");
+  await second.page.goto(second.origin + "/settings?tab=data");
   const restoreStorage = second.page.getByRole("region", { name: "Storage" });
   await restoreStorage.getByLabel("Library archive", { exact: true }).setInputFiles(archivePath);
   await second.page.getByRole("dialog", { name: "Restore library archive" }).getByRole("button", { name: "Confirm restore" }).click();

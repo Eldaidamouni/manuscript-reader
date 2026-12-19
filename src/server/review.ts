@@ -348,7 +348,7 @@ function writePlan(db: ReaderDatabase, facts: ProjectFacts, question: string, pr
   if (!blocked && cost !== null) {
     const { costMicros: spent, monthlyCostCapMicros: limit } = monthlyUsage(db)
     if (limit !== null && limit - spent < cost) {
-      blocked = `This review could cost up to ${dollars(cost)}, more than the ${dollars(Math.max(0, limit - spent))} left in this month's limit. Raise the limit on the Usage page.`
+      blocked = `This review could cost up to ${dollars(cost)}, more than the ${dollars(Math.max(0, limit - spent))} left in this month's limit. Raise the limit in Settings, under AI and usage.`
     }
   }
   return { sent, skipped, blocked, costMicros: cost }

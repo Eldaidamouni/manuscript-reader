@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChartColumn, ChevronLeft, ChevronRight, CircleUser, FileText, Folder, House, Library as LibraryIcon, NotebookPen, PanelLeft, Plus, Search, Settings, Telescope,
+  ChevronLeft, ChevronRight, CircleUser, FileText, Folder, House, Library as LibraryIcon, NotebookPen, PanelLeft, Plus, Search, Settings, Telescope,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { aiSettingsSchema } from "../shared/ai";
@@ -27,7 +27,6 @@ const pages = [
   { path: "/literature", label: "Find papers", icon: Telescope },
   { path: "/projects", label: "Projects", icon: Folder },
   { path: "/notes", label: "Notes", icon: NotebookPen },
-  { path: "/usage", label: "Usage", icon: ChartColumn },
   { path: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -129,7 +128,8 @@ export default function Shell({ path, children }: { path: string; children: Reac
 
   const counts: Partial<Record<string, string | number>> = {
     "/library": papers.data?.length || undefined,
-    "/usage": ai.data && (ai.data.costMicros > 0 ? formatCost(ai.data.costMicros) : undefined),
+    // This month's AI cost, which the Usage entry showed before Usage moved into Settings (M86).
+    "/settings": ai.data && (ai.data.costMicros > 0 ? formatCost(ai.data.costMicros) : undefined),
   };
   // Leaving a paper for another screen keeps it open behind the Library entry.
   const openPaper = reading ? undefined : papers.data?.find(({ id }) => sectionUrl("/library", path) === `/paper/${id}`);

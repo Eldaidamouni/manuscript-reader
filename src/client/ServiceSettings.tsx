@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Brief from "./More";
 import { useState } from "react";
 import { serviceSettingsSchema, type ServiceSettings } from "../shared/library";
 import { libraryLinkSettingSchema } from "../shared/pdf-inbox";
@@ -7,11 +8,11 @@ import { libraryJson, libraryRequest } from "./libraryRequest";
 
 const servicesKey = ["contact-services"];
 
-function useServices() {
+export function useServices() {
   return useQuery({ queryKey: servicesKey, queryFn: ({ signal }) => libraryRequest("/api/contact/services", serviceSettingsSchema, { signal }), retry: false });
 }
 
-function useSave<Value>(path: string, body: (value: Value) => object) {
+export function useSave<Value>(path: string, body: (value: Value) => object) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (value: Value) => libraryRequest(path, serviceSettingsSchema, libraryJson("PUT", body(value))),
@@ -40,10 +41,13 @@ export function NcbiKey() {
           aria-describedby="ncbi-key-help" placeholder={source === "saved" ? "A key is saved" : source === "environment" ? "A key is set in the .env file" : ""}
           onChange={(event) => { setTyped(event.target.value); setMessage(""); save.reset(); }} />
       </label>
-      <p id="ncbi-key-help" className="help-text">With a free key from your NCBI account, PubMed answers up to 10 requests a second instead of 3, so long searches finish sooner.
+      <Brief id="ncbi-key-help" more={<>
+        With a key PubMed answers up to 10 requests a second instead of 3, so long searches finish sooner.
         Create one under Account settings at <a href="https://www.ncbi.nlm.nih.gov/account/settings/" target="_blank" rel="noreferrer">ncbi.nlm.nih.gov</a>.
         {account ? " It’s encrypted on the server and sent only to NCBI." : " It’s kept in a private file on this computer, left out of backups and archives, and sent only to NCBI."}
-        {source === "environment" && " A key saved here replaces the one in the .env file."}</p>
+        {source === "environment" && " A key saved here replaces the one in the .env file."}</>}>
+        With a free key from your NCBI account, PubMed answers faster.
+      </Brief>
       <div className="form-actions">
         <button type="submit" className="secondary-action" disabled={save.isPending || !key}>{save.isPending ? "Saving…" : "Save key"}</button>
         {source === "saved" && <button type="button" className="text-action danger" disabled={save.isPending} onClick={() => store(null)}>Remove key</button>}
@@ -126,10 +130,12 @@ export function LibraryLink() {
             aria-describedby="library-link-help" placeholder="https://proxy.example.edu/login?url="
             onChange={(event) => { setTyped(event.target.value); setMessage(""); save.reset(); }} />
         </label>
-        <p id="library-link-help" className="help-text">For papers that aren’t free, Get PDFs opens the journal’s page through your library, so your library sign-in gives you the PDF.
+        <Brief id="library-link-help" more={<>
           Paste the start of your library’s off-campus link, which ends before the article’s address. Your library’s website calls it a proxy or EZproxy link.
           If your library uses LibKey, paste its link instead, such as https://libkey.io/libraries/123/{"{doi}"}, with your library’s number: it often offers the PDF in one click.
-          Reader only opens it in your browser.</p>
+          Reader only opens it in your browser.</>}>
+          For papers that aren’t free, Get PDFs opens them through your library, so your library sign-in gives you the PDF.
+        </Brief>
         <div className="form-actions">
           <button type="submit" className="primary-action" disabled={save.isPending || !value.trim() || value.trim() === prefix}>{save.isPending ? "Saving…" : "Save link"}</button>
           {prefix && <button type="button" className="text-action danger" disabled={save.isPending} onClick={() => store(null)}>Remove link</button>}

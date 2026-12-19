@@ -20,8 +20,17 @@ const PdfReader = lazy(() => import("./PdfReader"));
 const PaperWorkspace = lazy(() => import("./PaperWorkspace"));
 const Notes = lazy(() => import("./Notes"));
 const Settings = lazy(() => import("./Settings"));
+
+/** The old Usage address opens Settings' "AI and usage" tab with the details shown (M86). */
+function UsageMoved() {
+  // After this render is committed: on a first load the app starts listening for address changes only after its children.
+  useEffect(() => {
+    const timer = setTimeout(() => redirect("/settings?tab=ai&usage=details"));
+    return () => clearTimeout(timer);
+  }, []);
+  return null;
+}
 const Literature = lazy(() => import("./Literature"));
-const Usage = lazy(() => import("./Usage"));
 const Projects = lazy(() => import("./Projects"));
 const queryClient: QueryClient = new QueryClient({
   // Any action may have used AI, so refresh the running cost in the sidebar.
@@ -98,8 +107,9 @@ function App() {
     </div>
   );
   if (path === "/notes") screen = <Notes key={visit} />;
-  if (path === "/settings") screen = <Settings />;
-  if (path === "/usage") screen = <Usage />;
+  // Usage is a part of Settings since M86: its old address opens it there, with its details.
+  if (path === "/settings") screen = <Settings tab={new URLSearchParams(search).get("tab")} showUsage={new URLSearchParams(search).has("usage")} />;
+  if (path === "/usage") screen = <UsageMoved />;
   if (path === "/literature") screen = <Literature key={search} />;
   if (path === "/projects" || oldEvidence(path) || projectId) screen = <Projects projectId={projectId} tab={new URLSearchParams(search).get("tab")} />;
 

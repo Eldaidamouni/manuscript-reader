@@ -112,7 +112,7 @@ test("the sidebar returns to the open paper and to the last place in each sectio
     await expect(page.getByRole("searchbox", { name: "Search library" })).toHaveValue("hypotension");
     await expect(page.getByRole("link", { name: paper.title })).toBeVisible();
     // The list was the last place, so another screen leads back to the list and not to the paper.
-    await screen("Usage").click();
+    await screen("Find papers").click();
     await screen("Library").click();
     await expect(page.getByRole("searchbox", { name: "Search library" })).toHaveValue("hypotension");
     await screen("Library").click();
@@ -136,11 +136,11 @@ test("the sidebar returns to the open paper and to the last place in each sectio
     await expect(page).toHaveURL(`${url}/projects`);
     // A deleted paper is not offered again either.
     await page.goto(`${url}/paper/${paper.id}`);
-    await screen("Usage").click();
+    await screen("Find papers").click();
     await screen("Library").click();
     await page.getByRole("button", { name: "Paper details", exact: true }).click();
     await page.getByRole("button", { name: "Delete paper" }).click();
-    await screen("Usage").click();
+    await screen("Find papers").click();
     await screen("Library").click();
     await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   } finally {

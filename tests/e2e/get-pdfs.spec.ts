@@ -95,7 +95,7 @@ test("a LibKey link typed in Settings opens the paper on LibKey by its bare DOI 
     await page.request.put(`${url}/api/projects/${project.id}/papers`, { headers, data: { paperIds: [zed.id] } });
     await page.context().route("https://libkey.io/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>LibKey</p>" }));
 
-    await page.goto(`${url}/settings`);
+    await page.goto(`${url}/settings?tab=literature`);
     await page.getByRole("textbox", { name: "Library link" }).fill("https://libkey.io/libraries/123/{doi}");
     await page.getByRole("button", { name: "Save link" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();

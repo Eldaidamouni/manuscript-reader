@@ -15,10 +15,10 @@ Read, highlight, and annotate research papers, ask Claude about them, search Pub
 
 **Optional settings**
 
-- **Ask Claude about your papers:** paste your own Anthropic API key in **Settings**. Anthropic bills you for what you use, and **Usage** shows the cost. Reader sends a paper's text only when you ask about that paper, and only if you allowed it for that paper.
-- **Search PubMed and find free PDFs:** enter your email in **Settings**. PubMed and Unpaywall ask for one.
+- **Ask Claude about your papers:** paste your own Anthropic API key in **Settings**. Anthropic bills you for what you use, and **Settings › AI and usage** shows the cost. Reader sends a paper's text only when you ask about that paper, and only if you allowed it for that paper.
+- **Search PubMed and find free PDFs:** enter your email in **Settings › Literature**. PubMed and Unpaywall ask for one; tick the box to give it to Crossref too.
 - **Import from Zotero:** in Zotero's settings, under Advanced, allow other applications on this computer to communicate with Zotero.
-- **Keep a weekly copy elsewhere:** in **Settings**, under Storage, choose an archive folder, such as one in iCloud Drive.
+- **Keep a weekly copy elsewhere:** in **Settings › Library and data**, under Storage, choose an archive folder, such as one in iCloud Drive.
 
 **Your data.** Reader keeps your papers, notes, and settings in the ReaderData folder in your home folder. Nothing is sent to the author of Reader. When the app opens, it checks this page for a new version; turn that off in the app's menu. Reader is meant for published literature. Do not import files that contain patient data, and check AI answers against the paper.
 
@@ -48,7 +48,7 @@ To use a model on your own computer, such as one from Ollama, open **Local AI mo
 
 Ask AI is a chat. Claude sees the earlier questions in the same conversation, and answers finish on the server even when you open another screen or close the tab. Select a question to collapse its answer. Reader asks Anthropic to keep the paper's text ready for about five minutes, so follow-up questions in that time cost much less.
 
-**Usage** shows the estimated cost, tokens, and requests by day, feature, paper, and model, and sets monthly dollar and token limits. Prices are in `config/model-prices.json`. The provider's bill is the final figure.
+**Settings › AI and usage** shows this month's estimated cost and sets monthly dollar and token limits; **Show details** adds the cost, tokens, and requests by day, feature, paper, and model. ⌘, opens Settings. Prices are in `config/model-prices.json`. The provider's bill is the final figure.
 
 The per-paper AI policy controls which provider may receive its text. New imports default to local-only access. Claude always counts as a cloud provider, so local-only papers are never sent to it.
 

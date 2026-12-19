@@ -239,7 +239,7 @@ test("a cited paper removed from the project or deleted shows a red ? with the w
 
     // Deleting it permanently asks first, with the count.
     expect((await page.request.delete(url + "/api/papers/" + fixture.gamma.id)).ok()).toBe(true);
-    await page.goto(url + "/settings");
+    await page.goto(url + "/settings?tab=data");
     const row = page.getByRole("region", { name: "Recently deleted" }).getByRole("listitem").filter({ hasText: "Gamma trial" });
     await row.getByRole("button", { name: "Delete permanently…" }).click();
     await row.getByRole("button", { name: "Delete permanently", exact: true }).click();

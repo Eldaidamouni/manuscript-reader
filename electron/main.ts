@@ -186,6 +186,8 @@ function buildMenu() {
       submenu: [
         { role: 'about' },
         { label: 'Check for Updates…', click: () => checkForUpdates(true) },
+        // Shown with ⌘, but the key is left to the page, which opens Settings; clicking the item does the same (M86).
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', registerAccelerator: false, click: () => mainWindow?.webContents.send('reader:open', 'settings') },
         {
           label: 'Check for Updates Automatically',
           type: 'checkbox',

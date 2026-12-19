@@ -89,7 +89,7 @@ test("no control covers another on any screen, at 760, 1024 and 1440 px, nor bes
     await page.request.put(`${url}/api/projects/${project.id}/review/question`, { headers, data: { question: "Does the marker predict outcomes?" } });
 
     const screens = [
-      "/", "/library", `/paper/${paper.id}`, "/literature", "/projects", "/notes", "/usage", "/settings",
+      "/", "/library", `/paper/${paper.id}`, "/literature", "/projects", "/notes", "/usage", "/settings", "/settings?tab=literature", "/settings?tab=data", "/settings?tab=keys",
       ...["papers", "evidence", "review", "write", "ask"].map((tab) => `/projects/${project.id}?tab=${tab}`),
     ];
     const report: string[] = [];

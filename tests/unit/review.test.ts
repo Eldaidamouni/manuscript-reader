@@ -423,7 +423,7 @@ describe("M78 Review", () => {
       const { projectId } = seed(db);
       setLimits(db, { monthlyCostCapMicros: 1_000 });
       const before = await view(await call("GET", `/api/projects/${projectId}/review`));
-      expect(before.write.blocked).toMatch(/^This review could cost up to \$\d+\.\d\d, more than the \$0\.00 left in this month's limit\. Raise the limit on the Usage page\.$/u);
+      expect(before.write.blocked).toMatch(/^This review could cost up to \$\d+\.\d\d, more than the \$0\.00 left in this month's limit\. Raise the limit in Settings, under AI and usage\.$/u);
       expect(before.write.costMicros).toBeGreaterThan(1_000);
       expect((await call("POST", `/api/projects/${projectId}/review`)).status).toBe(429);
       expect(stream).not.toHaveBeenCalled();

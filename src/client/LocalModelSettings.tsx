@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Brief from "./More";
 import { useState } from "react";
 import { aiConnectionResultSchema, aiSettingsSchema, defaultLocalModelUrl, type AiSettings } from "../shared/ai";
 import { aiSettingsKey } from "./aiRequest";
@@ -40,8 +41,12 @@ export default function LocalModelSettings({ settings }: { settings: AiSettings 
         <h2 id="local-model-title">Local AI model</h2>
         <span className="status-label" data-status={saved ? "done" : "queued"}>{saved ? "In use" : "Off"}</span>
       </div>
-      <p className="help-text">A model that runs on this computer, for example through <a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama</a>, reads papers without sending them anywhere,
-        so papers set to “Local models only” can use it. While it’s on, Reader uses it instead of Claude, and a saved Claude key stays saved.</p>
+      <Brief more={<>
+        For example through <a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama</a>. Papers set to “Local models only” can use it.
+        While it’s on, Reader uses it instead of Claude, and a saved Claude key stays saved. A local model can take minutes to answer about a whole paper,
+        and small models make more mistakes: check answers against the page they cite.</>}>
+        A model on this Mac reads papers without sending them anywhere.
+      </Brief>
       {settings.connection.source === "environment" ? (
         <p className="help-text">The <code>.env</code> file sets the AI provider. Remove <code>LLM_PROVIDER</code> there and restart Reader to choose a local model here.</p>
       ) : (
@@ -77,7 +82,6 @@ export default function LocalModelSettings({ settings }: { settings: AiSettings 
         ? `Found ${models.length === 1 ? "1 model" : `${models.length} models`}. Choose one, then Use this model.`
         : "No models are installed at this address yet. In Ollama, download one, then choose Find models again."}</p>}
       {message && <p role="status" className="reading-status">{message}</p>}
-      <p className="help-text">A local model can take minutes to answer about a whole paper, and small models make more mistakes. Check answers against the page they cite.</p>
     </section>
   );
 }

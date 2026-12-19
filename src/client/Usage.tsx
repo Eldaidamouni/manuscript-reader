@@ -148,7 +148,12 @@ function Limits({ settings }: { settings: AiSettings }) {
   );
 }
 
-export default function Usage() {
+/**
+ * This month's AI use, inside Settings' "AI and usage" tab (M86): the total and the limits, and on request the
+ * breakdown by day, feature, model and paper with the latest requests.
+ */
+export function UsagePanel({ showDetails = false }: { showDetails?: boolean }) {
+  const [details, setDetails] = useState(showDetails);
   const thisMonth = monthKey(new Date());
   const [month, setMonth] = useState(thisMonth);
   const usage = useQuery({
@@ -171,15 +176,15 @@ export default function Usage() {
   const share = data && limit ? data.costMicros / limit : 0;
 
   return (
-    <main className="library usage-page">
-      <header className="page-heading">
-        <h1>Usage</h1>
+    <section className="ai-settings-card usage-page" aria-labelledby="usage-title">
+      <div className="settings-title usage-title">
+        <h2 id="usage-title">Usage</h2>
         <div className="month-picker">
           <button type="button" className="icon-action" aria-label="Previous month" onClick={() => move(-1)}><ChevronLeft size={18} /></button>
           <span>{monthDate(month).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
           <button type="button" className="icon-action" aria-label="Next month" disabled={month >= thisMonth} onClick={() => move(1)}><ChevronRight size={18} /></button>
         </div>
-      </header>
+      </div>
       {usage.isPending && <p role="status">Loading usage…</p>}
       {usage.isError && <p role="alert" className="reading-error">{usage.error.message}</p>}
       {data && (
@@ -200,13 +205,18 @@ export default function Usage() {
               {data.estimated && " Some token counts are estimates."}</p>
           </section>
           {settings.data && <Limits settings={settings.data} />}
+          {data.requests > 0 && (
+            <button type="button" className="text-action usage-details-toggle" aria-expanded={details} onClick={() => setDetails(!details)}>
+              {details ? "Hide details" : "Show details: by day, feature, model and paper, and the latest requests"}
+            </button>
+          )}
           {data.requests === 0 ? (
             <div className="empty-state">
               <h2>No AI use this month</h2>
               <p>{settings.data?.provider ? "Open a paper and ask a question. Its cost will appear here." : "Connect Claude in Settings to start asking about your papers."}</p>
-              {settings.data && !settings.data.provider && <a className="primary-action" href="/settings">Connect Claude</a>}
+              {settings.data && !settings.data.provider && <a className="primary-action" href="#claude-title">Connect Claude</a>}
             </div>
-          ) : (
+          ) : details && (
             <>
               <DailyChart usage={data} />
               <div className="usage-columns">
@@ -221,6 +231,6 @@ export default function Usage() {
       )}
       {/* Limits stay reachable when the month's usage cannot be loaded. */}
       {settings.data && !data && <Limits settings={settings.data} />}
-    </main>
+    </section>
   );
 }

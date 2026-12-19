@@ -65,7 +65,7 @@ test("choose a theme, follow the computer, keep pages white, and dim them", asyn
 
     // It follows the computer until a theme is chosen, also while it is open.
     await page.emulateMedia({ colorScheme: "light" });
-    await page.goto(`${url}/settings`);
+    await page.goto(`${url}/settings?tab=keys`);
     const choices = page.getByRole("radiogroup", { name: "Theme" });
     await expect(choices.getByRole("radio", { name: /^Match/ })).toBeChecked();
     expect(await ground(page)).toBe(white);
@@ -85,7 +85,7 @@ test("choose a theme, follow the computer, keep pages white, and dim them", asyn
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.unrouteAll();
 
-    const screens = ["/", "/settings", "/usage", "/notes", "/literature", "/projects", `/projects/${project.id}`,
+    const screens = ["/", "/settings", "/settings?tab=literature", "/settings?tab=data", "/settings?tab=keys", "/notes", "/literature", "/projects", `/projects/${project.id}`,
       `/projects/${project.id}?tab=write`, `/projects/${project.id}?tab=ask`, `/projects/${project.id}?tab=evidence`];
     for (const screen of screens) {
       await page.goto(url + screen);

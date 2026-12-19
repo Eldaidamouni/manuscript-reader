@@ -93,6 +93,7 @@ test("import several files, delete a paper, undo, restore it, and delete it perm
     await remove();
     await expect(page.getByText("Paper deleted")).toBeVisible();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Library and data" }).click();
     const trash = page.getByRole("region", { name: "Recently deleted" });
     const row = trash.getByRole("listitem").filter({ hasText: paper.title });
     await row.getByRole("button", { name: "Restore" }).click();
@@ -102,6 +103,7 @@ test("import several files, delete a paper, undo, restore it, and delete it perm
     await page.goto(`${url}/paper/${paper.id}`);
     await remove();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Library and data" }).click();
     await row.getByRole("button", { name: "Delete permanently…" }).click();
     await row.getByRole("button", { name: "Keep" }).click();
     await expect(row).toBeVisible();

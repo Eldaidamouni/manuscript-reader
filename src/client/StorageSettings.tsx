@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Brief from "./More";
 import { useEffect, useRef, useState } from "react";
 import { readerStorageSchema, type ReaderStorage } from "../shared/storage";
 import { useAccount } from "./account";
@@ -93,7 +94,7 @@ function ArchiveFolder({ archives, busy, onChange }: {
           </div>
         </form>
       )}
-      {!archives && <p className="help-text">Reader can save a complete copy of your library to a second folder every week and keep the newest 4. A folder that iCloud Drive or Dropbox syncs keeps a copy off this Mac.</p>}
+      {!archives && <Brief more="Reader keeps the newest 4. A folder that iCloud Drive or Dropbox syncs keeps a copy off this Mac.">Reader can save a complete copy of your library to a second folder every week.</Brief>}
       {choose.isError && <p role="alert" className="reading-error">{choose.error.message}</p>}
     </div>
   );

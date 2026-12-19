@@ -60,7 +60,7 @@ test("storage export and restore preserve a tagged library and its project in a 
     const expectedProject = projectDetailsSchema.parse(await (await page.request.get(source.url + projectPath)).json());
     const expectedPapers = paperSchema.array().parse(await (await page.request.get(source.url + "/api/papers")).json());
 
-    await page.goto(source.url + "/settings");
+    await page.goto(source.url + "/settings?tab=data");
     const storage = page.getByRole("region", { name: "Storage", exact: true });
     const snapshot = page.waitForResponse((response) => response.request().method() === "POST"
       && new URL(response.url()).pathname === "/api/storage/backup");
@@ -76,7 +76,7 @@ test("storage export and restore preserve a tagged library and its project in a 
     await source.stop();
     target = await startReader(restoreDir, { LLM_PROVIDER: "fake" });
     allowedOrigin = target.url;
-    await page.goto(target.url + "/settings");
+    await page.goto(target.url + "/settings?tab=data");
     await expect(storage.getByRole("button", { name: "Restore library", exact: true })).toBeEnabled();
     await storage.getByLabel("Library archive", { exact: true }).setInputFiles({
       name: download.suggestedFilename(), mimeType: "application/gzip", buffer,
@@ -123,7 +123,7 @@ test("the weekly archive folder is chosen, saved to, and turned off in Settings"
   try {
     reader = await startReader(join(dir, "library"));
     await importPaperFixture(page.request, reader.url);
-    await page.goto(reader.url + "/settings");
+    await page.goto(reader.url + "/settings?tab=data");
     const storage = page.getByRole("region", { name: "Storage" });
     await expect(storage.getByText("Weekly full archive")).toBeVisible();
     await expect(storage.getByText("Off", { exact: true })).toBeVisible();

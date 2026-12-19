@@ -54,9 +54,9 @@ test("save an NCBI key, a Crossref email, and a local model in Settings", async 
       NCBI_BASE_URL: `${services.origin}/eutils/`, REFERENCES_PROVIDER: "fake", READER_ANTHROPIC_URL: anthropic.url,
     });
     const { url } = reader;
-    await page.goto(url + "/settings");
+    await page.goto(url + "/settings?tab=literature");
 
-    const pubmed = page.getByRole("region", { name: "PubMed and free PDFs" });
+    const pubmed = page.getByRole("region", { name: "NCBI key" });
     const key = pubmed.getByLabel("NCBI API key (optional)");
     await expect(key).toHaveAttribute("type", "password");
     await key.fill("not a key");
@@ -78,16 +78,24 @@ test("save an NCBI key, a Crossref email, and a local model in Settings", async 
     await expect(pubmed.getByRole("status")).toContainText("Key removed");
     await expect(key).toHaveAttribute("placeholder", "");
 
-    const crossref = page.getByRole("region", { name: "Crossref" });
-    const email = crossref.getByLabel("Your email");
-    await email.fill("reader@example.test");
-    await crossref.getByRole("button", { name: "Save email" }).click();
-    await expect(crossref.getByRole("status")).toContainText("Saved");
+    // One email (M86): Crossref gets it only when ticked, and loses it when unticked.
+    const yours = page.getByRole("region", { name: "Your email" });
+    const crossrefEmail = async () => (await (await page.request.get(url + "/api/contact/services")).json()).crossref.email;
+    const crossref = yours.getByRole("checkbox", { name: /Give it to Crossref too/ });
+    await expect(yours.getByLabel("Email for PubMed and free PDFs")).toHaveValue("reader@example.test");
+    await expect(crossref).not.toBeChecked();
+    await crossref.check();
+    await yours.getByRole("button", { name: "Save email" }).click();
+    await expect(yours.getByRole("status")).toContainText("Saved");
+    expect(await crossrefEmail()).toBe("reader@example.test");
     await page.reload();
-    await expect(email).toHaveValue("reader@example.test");
-    await crossref.getByRole("button", { name: "Remove email" }).click();
-    await expect(crossref.getByRole("status")).toContainText("Email removed");
-    await expect(email).toHaveValue("");
+    await expect(crossref).toBeChecked();
+    await crossref.uncheck();
+    await yours.getByRole("button", { name: "Save email" }).click();
+    await expect(yours.getByRole("status")).toContainText("Saved");
+    expect(await crossrefEmail()).toBeNull();
+
+    await page.goto(url + "/settings?tab=ai");
 
     const local = page.getByRole("region", { name: "Local AI model" });
     const claude = page.getByRole("region", { name: "Claude" });
@@ -124,7 +132,7 @@ test("save an NCBI key, a Crossref email, and a local model in Settings", async 
     expect(asked.model).toBe("qwen3:8b");
 
     const paperPage = page.url();
-    await page.goto(url + "/settings");
+    await page.goto(url + "/settings?tab=ai");
     await local.getByRole("button", { name: "Stop using it" }).click();
     await expect(local.getByRole("status")).toContainText("Reader no longer uses the local model");
     await expect(claude.getByText("Connected", { exact: true })).toBeVisible();
